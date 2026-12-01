@@ -8938,6 +8938,13 @@
             const pdfDoc = await PDFDocument.load(templateBytes);
             const font   = await pdfDoc.embedFont(StandardFonts.Helvetica);
             const fontB  = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+            // 01/12/2026: la plantilla trae 72 casillas rellenables (vacías) que algunos visores pintan
+            // como recuadros azul claro. La app escribe el texto encima, así que se quitan del todo
+            // (al bajar el pie se quedaban flotando en su sitio antiguo).
+            try {
+                const form = pdfDoc.getForm();
+                form.getFields().forEach(fl => { try { form.removeField(fl); } catch (e) {} });
+            } catch (e) { console.warn('Quitar casillas de la plantilla PyN:', e); }
             const page   = pdfDoc.getPages()[0];
             const H      = page.getHeight(); // 595.32
 
