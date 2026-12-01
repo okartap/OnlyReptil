@@ -3673,6 +3673,13 @@
             : `<div class="pyn2-cifra est"><b>🌡️ ${pyn2FechaCorta(p.fechaEclosionEstimada) || '—'}</b><span>eclosión</span></div>`;
         const icoSig = { ambar: '▶', rojo: '⛔', verde: '✅', gris: '🔒' }[siguiente.tipo];
         const combo = secundarias.length ? `<br><span class="pyn2-combo">🔗 junta con ${secundarias.map(sx => sx.idPuesta || sx.detalle).join(', ')}</span>` : '';
+        // 01/12/2026 (Patry, opción A): en PUESTA y NACIMIENTO, marca de si la puesta ya está notificada a MITECO
+        const faseCard = pyn2Fase(estado);
+        const notifTxt = (faseCard === 'puesta' || faseCard === 'nacimiento')
+            ? (estado.pasoNotificada
+                ? ` · <span style="color:var(--verde);font-weight:700;">✓ Notificada</span>`
+                : ` · <span style="color:var(--naranja);font-weight:700;">✉ Sin notificar</span>`)
+            : '';
         // 14/11/2026: días esperando los papeles de MITECO, visibles sin abrir la tarjeta
         let esperaTxt = '';
         if (estado.pasoSara && !estado.pasoPapeles) {
@@ -3684,7 +3691,7 @@
             <div class="pyn2-cab" onclick="pyn2ToggleCard('${p.id}')">
                 <div style="flex:1;min-width:0;">
                     <div class="pyn2-idp"><span class="pyn2-dot" style="background:${color};"></span>${idPuestaTxt}</div>
-                    <div class="pyn2-sub">${pareja.nombre} · ${p.fecha || '—'}${dCert.num ? ` · <span style="color:var(--azul);">📜 ${dCert.num}</span>` : ''}${esperaTxt}${combo}</div>
+                    <div class="pyn2-sub">${pareja.nombre} · ${p.fecha || '—'}${notifTxt}${dCert.num ? ` · <span style="color:var(--azul);">📜 ${dCert.num}</span>` : ''}${esperaTxt}${combo}</div>
                 </div>
                 <div class="pyn2-cifras">
                     <div class="pyn2-cifra"><b>${huevos}🥚</b><span>huevos</span></div>
