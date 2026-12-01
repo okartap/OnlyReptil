@@ -6279,7 +6279,6 @@
         const principal = puestas[0];
 
         const animales = getAnimalesPorPuestas(puestaIds);
-        const hoy = new Date().toLocaleDateString('es-ES');
         const especieMiteco = MITECO_ESPECIES[principal.especie] || { genero: '', especie: principal.especie, apendice: '', anexo: '' };
         const nombreCientifico = `${especieMiteco.genero} ${especieMiteco.especie.charAt(0) + especieMiteco.especie.slice(1).toLowerCase()}`;
         const nombreCientificoMay = `${especieMiteco.genero.toUpperCase()} ${especieMiteco.especie.toUpperCase()}`;
@@ -6366,11 +6365,7 @@
                 <span style="color:var(--texto2);font-size:0.72rem;">FIRMA Y SELLO VETERINARIO</span><br>
                 <div style="margin-top:6px;margin-bottom:4px;"><strong>José Antonio Bernal</strong> &nbsp;·&nbsp; Col. 390</div>
                 <div style="height:60px;border-bottom:1px solid var(--borde);margin-top:6px;"></div>
-            </div>
-
-            <div style="font-size:0.65rem;color:var(--texto2);margin-top:12px;text-align:center;">
-                Documento generado el ${hoy} · OnlyReptil
-            </div>`;
+            </div>`; // 01/12/2026 (Patry): quitado el pie "Documento generado el … · OnlyReptil"
 
         document.getElementById('vet-contenido').innerHTML = html;
     }
@@ -6404,8 +6399,11 @@
             <meta charset="UTF-8">
             <title>${titulo}</title>
             <style>
-                @page { size: A4; margin: 14mm; }
-                body { box-sizing: border-box; font-family: Arial, sans-serif; padding: 20px; font-size: 13px; color: #000; line-height: 1.75; max-width: 687px; margin: 0 auto; }
+                /* 01/12/2026 (Patry): margen de página 0 → el navegador no imprime su cabecera y pie
+                   (fecha/hora, nombre del archivo, about:blank, 1/1). El margen lo pone el propio documento. */
+                @page { size: A4; margin: 0; }
+                html, body { margin: 0; }
+                body { box-sizing: border-box; font-family: Arial, sans-serif; padding: 14mm 20px; font-size: 13px; color: #000; line-height: 1.75; max-width: 687px; margin: 0 auto; }
                 strong { font-weight: bold; }
                 em { font-style: italic; }
                 div { margin-bottom: 2px; }
