@@ -8945,6 +8945,16 @@
                 const form = pdfDoc.getForm();
                 form.getFields().forEach(fl => { try { form.removeField(fl); } catch (e) {} });
             } catch (e) { console.warn('Quitar casillas de la plantilla PyN:', e); }
+            // 01/12/2026 (Patry): en la plantilla oficial las filas 4–11 de la tabla de puestas tienen las
+            // rayas más finas (0,48 pt) y algo desplazadas respecto al encabezado y las filas 1–3 (0,83 pt).
+            // Se repasan con el mismo grosor y en la misma posición que las de arriba para que la tabla sea uniforme.
+            {
+                const Hp = pdfDoc.getPages()[0].getHeight(), pg = pdfDoc.getPages()[0], g = 0.83;
+                const xs = [35.9, 60.6, 181.1, 337.1, 450.5, 698.6, 794.0];
+                const ysFila = [387.4, 401.7, 416.0, 430.4, 444.7, 459.0, 473.3, 487.6, 501.9];
+                ysFila.forEach(t => pg.drawRectangle({ x: 35.9, y: Hp - t - g, width: 794.0 + g - 35.9, height: g, color: rgb(0, 0, 0) }));
+                xs.forEach(x => pg.drawRectangle({ x, y: Hp - 501.9 - g, width: g, height: 501.9 - 387.4 + g, color: rgb(0, 0, 0) }));
+            }
             const page   = pdfDoc.getPages()[0];
             const H      = page.getHeight(); // 595.32
 
