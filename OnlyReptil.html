@@ -6293,7 +6293,7 @@
         let html = `
             <div style="text-align:center;margin-bottom:16px;border-bottom:2px solid #ccc;padding-bottom:12px;">
                 <div style="font-size:1.1rem;font-weight:700;letter-spacing:2px;color:var(--naranja);">CERTIFICADO VETERINARIO DE MARCADO</div>
-                <div style="font-size:0.75rem;color:var(--texto2);margin-top:4px;">Criador Nº: <strong>${MITECO_CRIADOR}</strong></div>
+                <div style="font-size:0.75rem;color:var(--texto2);margin-top:4px;">Criador Nº: <strong>${MITECO_CRIADOR}</strong> &nbsp;—&nbsp; Núcleo Zoológico Nº: <strong>${MITECO_NUCLEO}</strong></div>
             </div>
 
             <div style="margin-bottom:14px;line-height:1.9;">
@@ -7012,6 +7012,7 @@
         return !!(MITECO_ESPECIES[especie] && MITECO_ESPECIES[especie].apendice === 'I');
     }
     const MITECO_CRIADOR = '243LA';
+    const MITECO_NUCLEO = 'ES300241340385'; // 01/12/2026: núcleo zoológico del criadero (del documento de cesión)
     // Cabecera oficial del CSV de MITECO (31 columnas) — una sola definición para los 4 CSV
     // de la app (alta de crías, baja rápida, baja por cesión de crías y de reproductores).
     const MITECO_CSV_HEADERS = [
