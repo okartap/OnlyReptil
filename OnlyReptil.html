@@ -3502,7 +3502,9 @@
             siguiente = { txt: 'Puesta cerrada sin crías', tipo: 'gris' };
         } else {
             // 1. Notificar puesta a MITECO (se puede hacer en cualquier momento)
-            if (estado.pasoNotificada) pasos.push(pyn2Paso('hecho', 'Puesta notificada a MITECO', `Marcada el ${p.fechaNotificadoPyN || '—'}`));
+            // 01/12/2026 (Patry): botón para volver a descargar la notificación ya hecha (no cambia ninguna marca)
+            const btnRePyN = `<button class="btn-mini" onclick="generarPDFPyN('${p.idPareja}','${p.id}')">📄 VOLVER A DESCARGAR</button>`;
+            if (estado.pasoNotificada) pasos.push(pyn2Paso('hecho', 'Puesta notificada a MITECO', `Marcada el ${p.fechaNotificadoPyN || '—'}`, btnRePyN));
             else { pasos.push(pyn2Paso('actual', 'Notificar puesta a MITECO', '', `<button class="btn-mini" onclick="pyn2GenerarNotificacion('${p.idPareja}','${p.id}',false)">📄 GENERAR Y MARCAR ENVIADA</button>`)); marcarSig('Notificar puesta a MITECO'); }
 
             // 2. Nacimiento
@@ -3515,7 +3517,7 @@
 
             // 3. Actualizar la notificación con la eclosión
             if (!estado.pasoNacimiento) pasos.push(pyn2Paso('pend', 'Actualizar notificación con la eclosión'));
-            else if (estado.pasoActualizada) pasos.push(pyn2Paso('hecho', 'Notificación PyN actualizada con la eclosión'));
+            else if (estado.pasoActualizada) pasos.push(pyn2Paso('hecho', 'Notificación PyN actualizada con la eclosión', '', btnRePyN));
             else { pasos.push(pyn2Paso('actual', 'Actualizar notificación con la eclosión', '', `<button class="btn-mini" onclick="pyn2GenerarNotificacion('${p.idPareja}','${p.id}',true)">🔄 ACTUALIZAR NOTIFICACIÓN</button>`)); marcarSig('Actualizar notificación con la eclosión'); }
 
             // 4. Generar certificado veterinario  ·  5. Subir certificado firmado
