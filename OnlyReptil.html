@@ -6386,24 +6386,41 @@
         document.getElementById('modal-vet').classList.remove('active');
     }
 
+    // 01/12/2026 (Patry): al imprimir la página HTML, el navegador (sobre todo el del iPhone) añade
+    // su cabecera y pie (fecha-hora, nombre, about:blank, 1/1) y no hay forma fiable de quitarlos.
+    // Ahora se imprime el PDF (siempre 1 hoja, completo): se abre en una pestaña y se imprime desde
+    // ahí, y un PDF se imprime tal cual, sin nada añadido. La página HTML queda solo como reserva.
     window.imprimirFormVet = function() {
         const idsVet = window._vetPuestaIds || [];
         const contenido = document.getElementById('vet-contenido').innerHTML;
         const titulo = (window._vetTituloDoc || 'Certificado Veterinario · OnlyReptil').replace(/[<>&"]/g, '');
-
-        // 1) Ventana de impresión — igual que hasta ahora. Se abre PRIMERO y de forma
-        // síncrona con el clic para que el navegador no la bloquee como popup.
+        // La pestaña se abre YA (síncrona con el toque) para que no la bloquee el navegador
         const ventana = window.open('', '_blank');
-        if (!ventana) { alert('El navegador ha bloqueado la ventana de impresión. Se descargará solo el PDF.'); descargarPdfCertificadoVet(contenido, titulo); guardarCombinacionVet(idsVet); marcarCertEnviadoVet(idsVet); return; } // 29/09/2026: antes aquí no se guardaba la marca "enviado al veterinario"
+        if (ventana) ventana.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${titulo}</title></head><body style="font-family:Arial,sans-serif;text-align:center;padding:60px 20px;color:#555;">⏳ Preparando el certificado…</body></html>`);
+        pdfCertificadoVetBlob(contenido).then(blob => {
+            if (ventana && !ventana.closed) {
+                ventana.location.href = URL.createObjectURL(blob); // se ve el PDF → imprimir desde ahí
+                if (!ES_IOS) descargarBlob(blob, titulo + '.pdf'); // en el ordenador, además, copia descargada (como antes)
+            } else {
+                descargarBlob(blob, titulo + '.pdf');
+            }
+        }).catch(err => {
+            console.warn('PDF del certificado: ', err);
+            if (ventana && !ventana.closed) imprimirFormVetHtml(ventana, contenido, titulo); // reserva: impresión de la página
+        });
+        guardarCombinacionVet(idsVet);
+        marcarCertEnviadoVet(idsVet);
+    }
+
+    // Reserva (solo si fallara el PDF): impresión de la página HTML como se hacía antes
+    function imprimirFormVetHtml(ventana, contenido, titulo) {
+        ventana.document.open();
         ventana.document.write(`<!DOCTYPE html><html><head>
             <meta charset="UTF-8">
             <title>${titulo}</title>
             <style>
-                /* 01/12/2026 (Patry): margen de página 0 → el navegador no imprime su cabecera y pie
-                   (fecha/hora, nombre del archivo, about:blank, 1/1). El margen lo pone el propio documento. */
-                @page { size: A4; margin: 0; }
-                html, body { margin: 0; }
-                body { box-sizing: border-box; font-family: Arial, sans-serif; padding: 14mm 20px; font-size: 13px; color: #000; line-height: 1.75; max-width: 687px; margin: 0 auto; }
+                @page { size: A4; margin: 14mm; }
+                body { box-sizing: border-box; font-family: Arial, sans-serif; padding: 20px; font-size: 13px; color: #000; line-height: 1.75; max-width: 687px; margin: 0 auto; }
                 strong { font-weight: bold; }
                 em { font-style: italic; }
                 div { margin-bottom: 2px; }
@@ -6428,13 +6445,6 @@
         <\/script>
         </body></html>`);
         ventana.document.close();
-
-        // 2) 23/09/2026: a la vez, descarga automática de una copia en PDF — a petición
-        // de Patry, para no tener que "imprimir" y "guardar" por separado. Es una "foto"
-        // del documento (se ve e imprime igual, pero el texto no es seleccionable/copiable).
-        descargarPdfCertificadoVet(contenido, titulo);
-        guardarCombinacionVet(idsVet);
-        marcarCertEnviadoVet(idsVet);
     }
 
     // 27/09/2026: al generar el certificado, sus nacimientos pasan a "enviado al veterinario"
@@ -6479,7 +6489,12 @@
     }
 
     function descargarPdfCertificadoVet(contenidoHtml, titulo) {
-        if (typeof html2pdf === 'undefined') return; // red de seguridad si la librería no llegó a cargar
+        return pdfCertificadoVetBlob(contenidoHtml).then(blob => descargarBlob(blob, titulo + '.pdf'))
+            .catch(err => console.warn('Descarga PDF certificado: ', err));
+    }
+    // Devuelve el PDF del certificado (Blob), siempre en 1 hoja A4 y completo
+    function pdfCertificadoVetBlob(contenidoHtml) {
+        if (typeof html2pdf === 'undefined') return Promise.reject(new Error('No se ha cargado la librería de PDF'));
 
         // 23/09/2026 — corrección: la versión anterior tenía DOS fallos reales
         // (verificados con pruebas locales, no eran cosas del usuario):
@@ -6522,9 +6537,11 @@
         outer.appendChild(inner);
         document.body.appendChild(outer);
 
-        html2pdf().set({
+        // (los "workers" de html2pdf no se pueden encadenar uno dentro de otro: se envuelven en promesas normales)
+        const paso = w => new Promise((ok, ko) => w.then(ok, ko));
+        return paso(html2pdf().set({
             html2canvas: { scale: 2, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 }
-        }).from(inner).toCanvas().get('canvas').then(canvas => {
+        }).from(inner).toCanvas().get('canvas')).then(canvas => {
             // Lienzo con la proporción exacta de la zona útil A4 (182 × 269 mm): el documento entra
             // entero, arriba y centrado; si es más alto, se reduce (nunca se corta)
             const propHoja = (297 - 2 * 14) / (210 - 2 * 14);
@@ -6536,17 +6553,16 @@
             const esc = Math.min(1, hoja.height / canvas.height);
             const w = canvas.width * esc, h = canvas.height * esc;
             ctx.drawImage(canvas, (hoja.width - w) / 2, 0, w, h);
-            return html2pdf().set({
+            return paso(html2pdf().set({
                 margin: 14,
-                filename: titulo + '.pdf',
                 image: { type: 'jpeg', quality: 0.95 },
                 jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-            }).from(hoja, 'canvas').toPdf().get('pdf').then(pdf => {
-                const n = pdf.internal.getNumberOfPages();
-                for (let i = n; i > 1; i--) pdf.deletePage(i); // red de seguridad: siempre 1 hoja
-                pdf.save(titulo + '.pdf');
-            });
-        }).catch(err => console.warn('Descarga PDF certificado: ', err)).finally(() => outer.remove());
+            }).from(hoja, 'canvas').toPdf().get('pdf'));
+        }).then(pdf => {
+            const n = pdf.internal.getNumberOfPages();
+            for (let i = n; i > 1; i--) pdf.deletePage(i); // red de seguridad: siempre 1 hoja
+            return pdf.output('blob');
+        }).finally(() => outer.remove());
     }
     // ─────────────────────────────────────────────────────────────
 
