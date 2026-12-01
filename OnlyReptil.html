@@ -6504,16 +6504,12 @@
 
         // 01/12/2026 (Patry): el PDF salía distinto del impreso — en colores de la app, con un hueco
         // arriba y CORTADO por abajo (se perdían la fecha de marcado y la firma del veterinario).
-        // Ahora: 1) mismo aspecto que el impreso (los colores de la app se anulan igual que en la
-        // ventana de impresión, donde no existen), 2) se hace una "foto" del documento entero y se
-        // encaja ENTERO en una sola hoja A4, pegado arriba, reduciéndolo lo que haga falta.
-        // En la ventana de impresión no existen los colores de la app: allí las líneas con var(--borde)
-        // no se pintan y el texto sale negro. Se replica lo mismo aquí.
-        const htmlImpreso = contenidoHtml
-            .replace(/border(-bottom)?:\s*1px solid var\(--[\w-]+\);?/g, '')
-            .replace(/var\(--[\w-]+\)/g, '#000');
+        // Ahora se hace una "foto" del documento entero y se encaja ENTERO en una sola hoja A4,
+        // pegado arriba, reduciéndolo lo que haga falta.
+        // 01/12/2026 (Patry): se mantienen los colores de la app en el PDF (le gustan); solo se arreglan
+        // el hueco de arriba y el corte de abajo.
         const inner = document.createElement('div');
-        inner.innerHTML = htmlImpreso;
+        inner.innerHTML = contenidoHtml;
         Object.assign(inner.style, {
             boxSizing: 'border-box', width: anchoUtil + 'px',
             background: '#fff', color: '#000', fontFamily: 'Arial, sans-serif',
