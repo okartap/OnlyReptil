@@ -1453,8 +1453,8 @@
         <div class="modal-titulo azul">🧾 JUSTIFICANTE RED SARA</div>
         <div id="sara-info" style="font-size:0.85rem;text-align:center;margin:-6px 0 12px;"></div>
         <div class="form-group">
-            <label>Justificante de presentación (PDF)</label>
-            <input type="file" id="sara-file" accept="application/pdf" onchange="saraLeerArchivo(this)" style="width:100%;color:var(--texto);font-family:Rajdhani,sans-serif;">
+            <label>Justificante de presentación (PDF o imagen)</label>
+            <input type="file" id="sara-file" accept="application/pdf,.pdf,image/*" onchange="saraLeerArchivo(this)" style="width:100%;color:var(--texto);font-family:Rajdhani,sans-serif;">
             <div id="sara-ya" style="display:none;font-size:0.72rem;color:var(--verde);margin-top:3px;">✓ Ya hay un justificante — elige otro solo si quieres sustituirlo</div>
         </div>
         <div id="sara-leido"></div>
@@ -5044,7 +5044,7 @@
         const est = pyn2EstadoPuesta(p);
         if (!est.pasoCsv) return alert('Primero genera el CSV de esta puesta.');
         const nacSara = est.todosNacs.find(n => n.saraJustificanteUrl);
-        window._sara = { puestaId, file: null, hora: nacSara ? (nacSara.saraHoraPresentacion || '') : '', extras: [], avisoRojo: '' };
+        window._sara = { puestaId, file: null, esImagen: false, hora: nacSara ? (nacSara.saraHoraPresentacion || '') : '', extras: [], avisoRojo: '' };
         const ids = [p.idPuesta || p.detalle].concat((est.otrasPuestas || []).map(o => o.idPuesta || o.detalle));
         document.getElementById('sara-info').innerHTML = `🥚 <b>${ids.join(' + ')}</b>`;
         document.getElementById('sara-file').value = '';
@@ -5067,8 +5067,17 @@
         S.file = null; S.extras = []; S.avisoRojo = '';
         document.getElementById('sara-extras').innerHTML = '';
         if (!file) { cont.innerHTML = ''; return; }
-        if (!(file.type === 'application/pdf' || /\.pdf$/i.test(file.name))) { input.value = ''; cont.innerHTML = ''; return alert('El justificante debe ser el PDF que devuelve la red SARA.'); }
+        const esImagen = /^image\//.test(file.type) || /\.(jpe?g|png|heic|heif|webp)$/i.test(file.name);
+        if (!esImagen && !(file.type === 'application/pdf' || /\.pdf$/i.test(file.name))) { input.value = ''; cont.innerHTML = ''; return alert('El justificante debe ser el PDF que devuelve la red SARA o una imagen (JPEG/PNG).'); }
         S.file = file;
+        S.esImagen = esImagen;
+        // 01/12/2026: justificante en imagen (opción B aprobada por Patry) → no se puede leer: nº y fecha a mano
+        if (esImagen) {
+            S.hora = '';
+            cont.innerHTML = '<div style="background:var(--tarjeta2);border-radius:10px;padding:8px 10px;font-size:0.76rem;line-height:1.55;text-align:center;margin-bottom:10px;color:var(--naranja);font-weight:700;">📷 Es una imagen: la app no puede leerla.<br>Escribe tú el <u>nº de registro</u> y la <u>fecha de presentación</u> tal como aparecen en el justificante.</div>';
+            document.getElementById('sara-numreg').focus();
+            return;
+        }
         cont.innerHTML = '<div style="color:var(--texto2);font-size:0.78rem;">⏳ Leyendo el justificante…</div>';
         let L;
         try { L = await leerJustificanteSara(file); }
@@ -5116,7 +5125,11 @@
         const fecha = isoAEs(getFechaIso('sara-fecha'));
         const estP = pyn2EstadoPuesta(p);
         const yaTiene = estP.todosNacs.some(n => n.saraJustificanteUrl);
-        if (!S.file && !yaTiene) return alert('Elige el PDF del justificante.');
+        if (!S.file && !yaTiene) return alert('Elige el justificante (PDF o imagen).');
+        if (S.file && S.esImagen) {
+            if (!numReg) return alert('Con una imagen tienes que escribir el nº de registro del justificante.');
+            if (!confirm(`Comprueba que está bien:\n\nNº de registro: ${numReg}\nFecha de presentación: ${fecha}\n\n¿Guardar?`)) return;
+        }
         if (S.avisoRojo && !confirm(`⚠️ ${S.avisoRojo}\n\n¿Guardarlo de todas formas en esta puesta?`)) return;
         const extrasSel = Array.from(document.querySelectorAll('#sara-extras .sara-extra:checked')).map(i => i.value);
         const puestas = [p].concat(extrasSel.map(id => histBio.find(x => x.id === id)).filter(Boolean));
@@ -5129,7 +5142,7 @@
             const anteriores = [...new Set(nacs.map(n => n.saraJustificanteUrl).filter(Boolean))];
             if (S.file) {
                 pr.style.display = 'block'; pr.textContent = '⏳ Guardando el justificante…';
-                cambios.saraJustificanteUrl = await guardarArchivoFS(S.file, { nombre: S.file.name, tipo: 'application/pdf', carpeta: `docs_sara/${S.puestaId}` });
+                cambios.saraJustificanteUrl = await guardarArchivoFS(S.file, { nombre: S.file.name, tipo: S.file.type || (S.esImagen ? 'image/jpeg' : 'application/pdf'), carpeta: `docs_sara/${S.puestaId}` });
             }
             for (const n of nacs) {
                 if (!S.file && !n.saraJustificanteUrl) continue; // sin archivo nuevo solo se corrigen nº/fecha de los que ya lo tienen
@@ -5984,7 +5997,8 @@
         if (plegado) { card.innerHTML = h; return; }
         if (pendientes.length) {
             h += `<div class="cs-sub">Descarga los 2 archivos, preséntalos y sube el justificante</div>
-                  <button class="cs-bloque" onclick="saraBloqueElegir()">📥 SUBIR JUSTIFICANTES <span style="font-weight:400;opacity:.8;">(varios a la vez)</span></button>
+                  <button class="cs-bloque" onclick="saraBloqueElegir()">📥 SUBIR JUSTIFICANTES <span style="font-weight:400;opacity:.8;">(varios a la vez, solo PDF)</span></button>
+                  <div style="font-size:0.7rem;color:var(--texto2);text-align:center;margin:-2px 0 6px;">📷 ¿Es una foto o JPEG? Súbelo con el botón 🧾 JUSTIFICANTE de su puesta</div>
                   ${window._firmaMartin ? `<label style="display:flex;align-items:center;justify-content:center;gap:6px;font-size:0.76rem;font-weight:700;margin:2px 0 8px;cursor:pointer;"><input type="checkbox" ${window._saraConFirma ? 'checked' : ''} onchange="saraFirmaCambiar(this.checked)">✍️ PDF con firma de Martín</label>` : ''}`;
             h += pendientes.map(x => {
                 const dPdf = x.est.todosNacs.find(n => n.saraDescargaPdf);
