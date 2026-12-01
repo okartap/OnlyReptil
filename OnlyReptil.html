@@ -6501,45 +6501,57 @@
         // desborda), se eliminan las páginas sobrantes antes de guardar, para
         // garantizar que el documento entregado sea siempre de una sola hoja.
         const anchoUtil = (210 - 2 * 14) * 96 / 25.4; // ancho útil A4 con márgenes 14mm, en px a 96dpi
-        const alturaUtil = (297 - 2 * 14) * 96 / 25.4; // alto útil A4 con márgenes 14mm, en px a 96dpi
 
+        // 01/12/2026 (Patry): el PDF salía distinto del impreso — en colores de la app, con un hueco
+        // arriba y CORTADO por abajo (se perdían la fecha de marcado y la firma del veterinario).
+        // Ahora: 1) mismo aspecto que el impreso (los colores de la app se anulan igual que en la
+        // ventana de impresión, donde no existen), 2) se hace una "foto" del documento entero y se
+        // encaja ENTERO en una sola hoja A4, pegado arriba, reduciéndolo lo que haga falta.
+        // En la ventana de impresión no existen los colores de la app: allí las líneas con var(--borde)
+        // no se pintan y el texto sale negro. Se replica lo mismo aquí.
+        const htmlImpreso = contenidoHtml
+            .replace(/border(-bottom)?:\s*1px solid var\(--[\w-]+\);?/g, '')
+            .replace(/var\(--[\w-]+\)/g, '#000');
         const inner = document.createElement('div');
-        inner.innerHTML = contenidoHtml;
+        inner.innerHTML = htmlImpreso;
         Object.assign(inner.style, {
             boxSizing: 'border-box', width: anchoUtil + 'px',
             background: '#fff', color: '#000', fontFamily: 'Arial, sans-serif',
             fontSize: '13px', lineHeight: '1.75', padding: '20px'
         });
+        const estilo = document.createElement('style');
+        estilo.textContent = '.cert-vet-pdf strong{font-weight:bold}.cert-vet-pdf em{font-style:italic}.cert-vet-pdf div{margin-bottom:2px}.cert-vet-pdf table{width:100%;border-collapse:collapse}';
+        inner.className = 'cert-vet-pdf';
+        inner.prepend(estilo);
         const outer = document.createElement('div');
-        Object.assign(outer.style, { position: 'static', overflow: 'visible' });
+        Object.assign(outer.style, { position: 'absolute', left: '0', top: '0', zIndex: '-1', overflow: 'visible', background: '#fff' });
         outer.appendChild(inner);
         document.body.appendChild(outer);
 
-        const alturaContenido = inner.scrollHeight;
-        if (alturaContenido > alturaUtil) {
-            // Reduce el tamaño lo justo para que quepa en una sola página (mínimo 55%,
-            // para no dejar el texto ilegible si hubiera muchísimos chips)
-            const escala = Math.max(0.55, alturaUtil / alturaContenido);
-            inner.style.transform = 'scale(' + escala + ')';
-            inner.style.transformOrigin = 'top left';
-            outer.style.height = (alturaContenido * escala) + 'px';
-            outer.style.width = (anchoUtil * escala) + 'px';
-        } else {
-            outer.style.height = alturaContenido + 'px';
-            outer.style.width = anchoUtil + 'px';
-        }
-
         html2pdf().set({
-            margin: 14,
-            filename: titulo + '.pdf',
-            image: { type: 'jpeg', quality: 0.95 },
-            html2canvas: { scale: 2, backgroundColor: '#ffffff' },
-            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-            pagebreak: { mode: ['css', 'legacy'] }
-        }).from(outer).toPdf().get('pdf').then(pdf => {
-            const n = pdf.internal.getNumberOfPages();
-            for (let i = n; i > 1; i--) pdf.deletePage(i);
-            pdf.save(titulo + '.pdf');
+            html2canvas: { scale: 2, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 }
+        }).from(inner).toCanvas().get('canvas').then(canvas => {
+            // Lienzo con la proporción exacta de la zona útil A4 (182 × 269 mm): el documento entra
+            // entero, arriba y centrado; si es más alto, se reduce (nunca se corta)
+            const propHoja = (297 - 2 * 14) / (210 - 2 * 14);
+            const hoja = document.createElement('canvas');
+            hoja.width = canvas.width;
+            hoja.height = Math.round(canvas.width * propHoja);
+            const ctx = hoja.getContext('2d');
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, hoja.width, hoja.height);
+            const esc = Math.min(1, hoja.height / canvas.height);
+            const w = canvas.width * esc, h = canvas.height * esc;
+            ctx.drawImage(canvas, (hoja.width - w) / 2, 0, w, h);
+            return html2pdf().set({
+                margin: 14,
+                filename: titulo + '.pdf',
+                image: { type: 'jpeg', quality: 0.95 },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            }).from(hoja, 'canvas').toPdf().get('pdf').then(pdf => {
+                const n = pdf.internal.getNumberOfPages();
+                for (let i = n; i > 1; i--) pdf.deletePage(i); // red de seguridad: siempre 1 hoja
+                pdf.save(titulo + '.pdf');
+            });
         }).catch(err => console.warn('Descarga PDF certificado: ', err)).finally(() => outer.remove());
     }
     // ─────────────────────────────────────────────────────────────
