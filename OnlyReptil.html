@@ -1655,7 +1655,7 @@
         if(t) t.style.display = id === 'pantalla-inicio' ? 'block' : 'flex';
         if(id === 'form-ingreso') { cargarSelectClientes(); setFechaHoy('i-fecha'); window._ventaChipsSel = new Set(); renderVentaChips(); }
         if(id === 'form-gasto') { setFechaHoy('g-fecha'); const cat=document.getElementById('g-categoria'); if(cat) cat.value='Otros'; const otros=document.getElementById('grupo-gasto-otros'); if(otros) otros.style.display='block'; const conc=document.getElementById('g-concepto'); if(conc) conc.value=''; const gc=document.getElementById('grupo-gasto-compra'); if(gc) gc.style.display='none'; const gcc=document.getElementById('grupo-gasto-compra-cant'); if(gcc) gcc.style.display='none'; }
-        if(id === 'pantalla-electricidad') { setFechaHoy('elec-fecha'); renderUltimaLectura(); resetFormLuz(); }
+        if(id === 'pantalla-electricidad') { setFechaHoy('elec-fecha'); renderUltimaLectura(true); resetFormLuz(); }
         if(id === 'pantalla-chips') { renderChips(); }
         if(id === 'pantalla-parentales') { sincronizarSelectParentalEspecie(); sincronizarFiltroEspecie(); renderParentales(); const fab=document.getElementById('btn-fab-parental'); if(fab) fab.style.display='flex'; /* 12/09/2026: antes se ocultaba para quien no fuera admin; ahora se deja visible para todos, igual que el resto de botones — el aviso "Solo Patricio puede..." ya sale solo al pulsar, dentro de abrirFormParental() */ }
         if(id === 'pantalla-clientes') renderClientes();
@@ -1817,6 +1817,7 @@
         window._inventario = inventario;
         if(window._stockBio) recalcularStock();
         actualizarUI(); setEstado('conectado','🟢 CONECTADO · TIEMPO REAL'); setBotones(false);
+        try { if (document.getElementById('pantalla-electricidad').style.display === 'flex') renderUltimaLectura(); } catch (e) {}
     }, err=>setEstado('error','🔴 ERROR · '+err.message));
 
     onSnapshot(collection(db, 'bajas'), snap => {
@@ -7852,19 +7853,46 @@
         if(b) b.style.display = 'none';
     }
 
-    function renderUltimaLectura() {
+    // 01/12/2026: la última lectura se guardaba solo en el navegador (localStorage) → no la veía
+    // el otro móvil y Safari la borra. Ahora se saca de los apuntes de luz de CAJA (Firestore):
+    // el gasto guarda luzLectura; los antiguos se leen del texto "Luz 1.250→1.380 kWh (… × 0,18€/kWh…)".
+    function luzNum(t) { return parseFloat(String(t).replace(/\./g, '').replace(',', '.')); }
+    function luzUltima() {
+        let mejor = null;
+        (historico || []).forEach(h => {
+            if (h.tipo !== 'gasto') return;
+            let lectura = null, precio = null;
+            if (typeof h.luzLectura === 'number') { lectura = h.luzLectura; precio = h.luzPrecio; }
+            else {
+                const m = String(h.detalle || '').match(/^Luz\s+([\d.,]+)\s*→\s*([\d.,]+)\s*kWh/);
+                if (!m) return;
+                lectura = luzNum(m[2]);
+                const mp = String(h.detalle).match(/×\s*([\d.,]+)\s*€\/kWh/);
+                if (mp) precio = parseFloat(mp[1].replace(',', '.'));
+            }
+            if (isNaN(lectura)) return;
+            const t = h.timestamp || 0;
+            if (!mejor || t > mejor.t || (t === mejor.t && lectura > mejor.lectura)) mejor = { t, lectura, precio, fecha: h.fecha || '', id: h.id };
+        });
+        if (mejor) return mejor;
+        try { const d = JSON.parse(localStorage.getItem('elec_ultima') || 'null'); if (d) return { lectura: d.lectura, precio: d.precio, fecha: d.fecha, id: null }; } catch (e) {}
+        return null;
+    }
+    function renderUltimaLectura(rellenar) {
         try {
-            const raw = localStorage.getItem('elec_ultima');
-            const box = document.getElementById('elec-ultima-box');
             const val = document.getElementById('elec-ultima-valor');
             const btn = document.getElementById('elec-editar-btn');
-            if (!raw) { if(val) val.innerText = '— Sin datos aún —'; if(btn) btn.style.display='none'; return; }
-            const d = JSON.parse(raw);
-            if(val) val.innerHTML = `📅 ${d.fecha}<br>📊 Lectura: <strong>${d.lectura} kWh</strong><br>💡 Precio: ${d.precio} €/kWh`;
+            const d = luzUltima();
+            if (!d) { if(val) val.innerText = '— Sin datos aún —'; if(btn) btn.style.display='none'; return; }
+            const precioTxt = (d.precio || d.precio === 0) && !isNaN(d.precio) ? `${String(d.precio).replace('.', ',')} €/kWh` : '—';
+            if(val) val.innerHTML = `📅 ${d.fecha || '—'}<br>📊 Lectura: <strong>${fmtMiles(d.lectura, d.lectura % 1 ? 2 : 0)} kWh</strong><br>💡 Precio: ${precioTxt}`;
             if(btn) btn.style.display = 'block';
-            // Pre-rellenar lectura anterior con el valor guardado
+            // Al entrar en la pantalla: lectura anterior = última guardada y la actual vacía
             const ant = document.getElementById('elec-anterior');
-            if(ant && !ant.value) ant.value = d.lectura;
+            if (rellenar) {
+                if (ant) ant.value = d.lectura;
+                const act = document.getElementById('elec-actual'); if (act) act.value = '';
+            } else if (ant && !ant.value) ant.value = d.lectura;
         } catch(e) {}
     }
 
@@ -7901,9 +7929,10 @@
         try {
             await addDoc(collection(db,'caja'), {
                 tipo:'gasto', socio:'Martin', monto:importe,
-                detalle, fecha:fechaEs, fechaIso, timestamp:isoATimestamp(fechaIso)
+                detalle, fecha:fechaEs, fechaIso, timestamp:isoATimestamp(fechaIso),
+                luzLectura: act, luzAnterior: ant, luzPrecio: precio, luzIva: iva || 0 // 01/12/2026: última lectura compartida (Firestore)
             });
-            // Guardar última lectura en localStorage
+            // Copia de reserva en el navegador
             localStorage.setItem('elec_ultima', JSON.stringify({
                 lectura: act, fecha: fechaEs, precio
             }));
@@ -7913,21 +7942,20 @@
         setBotones(false);
     }
 
-    window.editarUltimaLectura = function() {
+    window.editarUltimaLectura = async function() {
+        const d = luzUltima();
+        if (!d) return;
+        const nueva = prompt(`Editar última lectura (kWh):\nValor actual: ${d.lectura}`);
+        if (nueva === null) return;
+        const n = parseFloat(String(nueva).replace(',', '.'));
+        if (isNaN(n) || n < 0) return alert('Valor no válido');
         try {
-            const raw = localStorage.getItem('elec_ultima');
-            if(!raw) return;
-            const d = JSON.parse(raw);
-            const nueva = prompt(`Editar última lectura (kWh actual):\nValor actual: ${d.lectura}`);
-            if(nueva === null) return;
-            const n = parseFloat(nueva);
-            if(isNaN(n)||n<0) return alert('Valor no válido');
-            d.lectura = n;
-            localStorage.setItem('elec_ultima', JSON.stringify(d));
-            renderUltimaLectura();
-            const ant = document.getElementById('elec-anterior');
-            if(ant) ant.value = n;
-        } catch(e) {}
+            if (d.id) await updateDoc(doc(db, 'caja', d.id), { luzLectura: n }); // queda guardada para los dos móviles
+            else localStorage.setItem('elec_ultima', JSON.stringify({ lectura: n, fecha: d.fecha, precio: d.precio }));
+        } catch (err) { return alert('Error: ' + err.message); }
+        const ant = document.getElementById('elec-anterior');
+        if (ant) ant.value = n;
+        setTimeout(() => renderUltimaLectura(), 300);
     }
     // ─────────────────────────────────────────────────────────────
 
