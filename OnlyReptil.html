@@ -7223,7 +7223,7 @@
     onSnapshot(doc(db, 'config', 'firma'), snap => { window._firmaMartin = snap.exists() ? (snap.data().imagen || null) : null; try { renderPanelSara(); } catch (e) {} }, () => {});
     // Hueco de firma de cada impreso (puntos PDF, origen abajo a la izquierda)
     const FIRMA_HUECOS = {
-        pyn:    { x: 512, y: 63,  w: 118, h: 31,  paginas: 'primera' }, // "Fdo.:" (también 1ª hoja del PDF de SARA)
+        pyn:    { x: 510, y: 48,  w: 120, h: 44,  paginas: 'primera' }, // encima de "Fdo.: MARTIN MORENO" (pie bajado 01/12/2026; también 1ª hoja del PDF de SARA)
         cesion: { x: 50,  y: 101, w: 150, h: 48,  paginas: 'todas' },   // "FIRMA ANTIGUO PROPIETARIO"
         cites:  { x: 860, y: 178, w: 420, h: 150, paginas: 'primera' }  // casilla "Firma"
     };
@@ -8951,6 +8951,7 @@
 
             // ── FILAS DE PUESTAS ──
             const filasYpymu = Array.from({length:11}, (_,i) => 343.5 + i * 14.3);
+            let llevaNacimientos = false; // 01/12/2026: para distinguir el nombre del archivo
             puestas.slice(0, 11).forEach((p, i) => {
                 const yBase = H - filasYpymu[i] - 10 - 2;
                 const fechaPuesta = p.fecha || '';
@@ -8970,6 +8971,7 @@
                 if (fechaNac || totalNac > 0) {
                     const crias = totalNac > 0 ? ` (${totalNac} crías)` : '';
                     txt(190, yBase, fechaNac + crias, false, 10);
+                    llevaNacimientos = true;
                 }
             });
 
@@ -8978,7 +8980,18 @@
             const dia = String(hoy.getDate()).padStart(2,'0');
             const mes = hoy.toLocaleString('es-ES', { month: 'long' }).toUpperCase();
             const anyo = String(hoy.getFullYear()).slice(-1);
-            const pieY = H - 518.4 - 10 + 3;
+            // 01/12/2026 (Patry): la línea de observaciones/fecha/firma se baja PIE_BAJAR puntos para que
+            // la firma de Martín quepa ENCIMA del nombre (antes quedaba pintada sobre él). Se tapa la línea
+            // original de la plantilla y se vuelve a dibujar igual (textos y rayas) más abajo.
+            const PIE_BAJAR = 32;
+            page.drawRectangle({ x: 30, y: H - 533, width: 780, height: 19, color: rgb(1, 1, 1) });
+            const yEtq = H - 526.6 - PIE_BAJAR;   // línea base de los textos fijos
+            const yRaya = H - 528.1 - PIE_BAJAR;  // altura de las rayas
+            [['OBSERVACIONES: En', 36.56], ['a', 238.6], ['de', 270.72], ['de', 351.36], ['202', 363.94], ['Fdo.:', 499.66], ['NIF.:', 615.25]]
+                .forEach(([t, x]) => page.drawText(t, { x, y: yEtq, size: 8.3, font, color: rgb(0, 0, 0) }));
+            [[132.8, 238.2], [245.2, 270.2], [283.0, 348.8], [379.0, 388.0], [520.2, 615.2], [637.0, 742.5]]
+                .forEach(([x1, x2]) => page.drawLine({ start: { x: x1, y: yRaya }, end: { x: x2, y: yRaya }, thickness: 0.7, color: rgb(0, 0, 0) }));
+            const pieY = H - 518.4 - 10 + 3 - PIE_BAJAR;
             txt(155, pieY, 'LORCA',                  false, 10);
             txt(245, pieY, dia,                      false, 10);
             txt(290, pieY, mes,                      false, 10);
@@ -8991,7 +9004,8 @@
             if (opciones && opciones.soloBytes) return pdfBytes;
             // 14/11/2026: se ofrece en el panel de descargas (con o sin firma de Martín)
             await panelDescargasFirma('📋 NOTIFICACIÓN PyN', [{ firma: 'pyn',
-                nombre: `PyN_${pareja.nombre || parejaId}_${anioPyN}_${puestas.length}puesta${puestas.length !== 1 ? 's' : ''}.pdf`,
+                // 01/12/2026 (Patry): nombre distinto si ya lleva los nacimientos (…_puestas / …_puestas_nacimientos)
+                nombre: `PyN_${pareja.nombre || parejaId}_${anioPyN}_${puestas.length}puesta${puestas.length !== 1 ? 's' : ''}${llevaNacimientos ? '_nacimientos' : ''}.pdf`,
                 blob: new Blob([pdfBytes], { type: 'application/pdf' }) }]);
             return true;
 
