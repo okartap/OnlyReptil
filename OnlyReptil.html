@@ -197,6 +197,18 @@
         .card-sara .cs-r { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.76rem; padding: 6px 2px; border-bottom: 1px solid var(--borde); color: var(--texto); }
         .card-sara .cs-r:last-child { border-bottom: none; }
         .card-sara .cs-r .ok { color: var(--verde); font-weight: 700; cursor: pointer; white-space: nowrap; }
+        /* 02/12/2026: aviso de certificado de MITECO con error (Inicio) */
+        .mer-card { margin-top: 10px; background: var(--tarjeta); border: 1px solid rgba(239,83,80,0.45); border-radius: 12px; padding: 10px 12px; text-align: center; }
+        .mer-tit { font-size: 0.68rem; letter-spacing: 1.5px; color: var(--rojo); font-weight: 700; text-transform: uppercase; margin-bottom: 6px; }
+        .mer-f { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--borde); }
+        .mer-f:first-of-type { border-top: none; }
+        .mer-txt { text-align: left; font-size: 0.78rem; line-height: 1.35; color: var(--texto); }
+        .mer-txt small { color: var(--texto2); font-size: 0.7rem; }
+        .mer-est { display: inline-block; margin-top: 2px; font-size: 0.68rem; font-weight: 700; border-radius: 999px; padding: 1px 7px; cursor: pointer; }
+        .mer-est.no { color: #ffb547; background: rgba(255,181,71,0.12); }
+        .mer-est.si { color: var(--verde); background: rgba(90,156,104,0.15); }
+        .mer-b { flex: 0 0 auto; border-radius: 9px; padding: 8px 12px; font-family: 'Rajdhani', sans-serif; font-size: 0.78rem; font-weight: 700; border: 1px solid rgba(239,83,80,0.55); background: rgba(239,83,80,0.12); color: #ff8a80; cursor: pointer; white-space: nowrap; }
+        .mer-b.re { border-color: var(--borde); background: var(--tarjeta2); color: var(--texto2); }
         /* 29/09/2026: botonera de PyN (opción A) */
         .pyn2-botonera { display: flex; gap: 6px; margin-bottom: 12px; position: relative; }
         .pyn2-bt { border-radius: 10px; padding: 11px 6px; font-family: 'Rajdhani', sans-serif; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.5px; border: 1px solid var(--borde); background: var(--tarjeta2); color: var(--texto2); cursor: pointer; }
@@ -482,6 +494,8 @@
              archivos de cada puesta lista para presentar. Solo aparece si hay algo pendiente. -->
         <div id="card-sara" class="card-sara" style="display:none;"></div>
         <input type="file" id="sara-bloque-input" accept="application/pdf" multiple style="display:none;" onchange="saraBloqueLeer(this)">
+        <!-- 02/12/2026: certificados de MITECO con error → correo de Martín con el PDF adjunto -->
+        <div id="card-miteco-err" style="display:none;"></div>
 
         <!-- Próximas eclosiones -->
         <div id="card-eclosiones" style="margin-top:16px;background:var(--tarjeta);border-radius:12px;padding:14px;border:1px solid var(--borde);text-align:center;display:none;">
@@ -4556,22 +4570,34 @@
     };
     // 14/11/2026: correo ya redactado para reclamar a MITECO los certificados con error.
     // Se abre el Mail del móvil sin destinatario: lo pone Martín (es el titular) y lo envía.
+    // 02/12/2026: texto del correo a partir de errores ya guardados [{cod, especie, fecha, marca, chip, refRC}]
+    function mitecoCorreoTexto(errs) {
+        const refRC = errs.map(e => e.refRC).filter(Boolean)[0] || '';
+        const lineas = errs.map(c => `- Certificado con código id. CITES ${c.cod} (${c.especie ? c.especie + ', ' : ''}fecha de nacimiento ${c.fecha || '—'}): figura como marca del ejemplar "${c.marca || '—'}" en lugar del número de microchip.` +
+            (c.chip ? ` El microchip que corresponde a este ejemplar es el ${c.chip}.` : ''));
+        const asunto = `Solicitud de corrección de certificado${errs.length > 1 ? 's' : ''} de cría en cautividad – Criador ${MITECO_CRIADOR}${refRC ? ' (ref. ' + refRC + ')' : ''}`;
+        const cuerpo = `Buenos días:\n\nMe dirijo a ustedes como titular del criadero con código id. de criador ${MITECO_CRIADOR} (Martín Moreno González, NIF 23297528T) en relación con los certificados de cría en cautividad recibidos${refRC ? ' con referencia ' + refRC : ''}.\n\nHemos detectado el siguiente error${errs.length > 1 ? ' (se adjuntan los certificados)' : ' (se adjunta el certificado)'}:\n\n${lineas.join('\n')}\n\nLes ruego que emitan el certificado corregido, ya que, según indica el propio certificado, el código id. CITES debe constar en cualquier documento de transferencia del ejemplar y, mientras tanto, no podemos cederlo.\n\nQuedo a su disposición para cualquier aclaración o documentación adicional.\n\nUn saludo,\n\nMartín Moreno González\nCriador ${MITECO_CRIADOR}`;
+        return { asunto, cuerpo };
+    }
+    // Errores de una subida (r) con el chip que les corresponde (si solo hay uno posible por fecha de nacimiento)
+    function mitecoErroresDe(r) {
+        const refRC = ((r.file && r.file.name || '').match(/RC-\d{4}-\d+/) || [])[0] || '';
+        const faltan = Object.values(r.puestas).flatMap(x => x.faltan.map(n => ({ n, puesta: x.p.idPuesta || x.p.detalle })));
+        return r.errores.map(c => {
+            const cand = faltan.filter(f => ((infoChip(f.n) || {}).fechaNac || '') === c.fecha);
+            return { cod: c.cod, especie: c.especie || '', fecha: c.fecha || '', marca: c.marca || '', pagina: c.pagina, refRC,
+                chip: cand.length === 1 ? cand[0].n : '', puesta: cand.length === 1 ? cand[0].puesta : '' };
+        });
+    }
     function mitecoCorreoHref(r) {
         if (!r || !r.errores.length) return '';
-        const refRC = ((r.file && r.file.name || '').match(/RC-\d{4}-\d+/) || [])[0] || '';
-        const faltan = Object.values(r.puestas).flatMap(x => x.faltan);
-        const lineas = r.errores.map(c => {
-            const cand = faltan.filter(n => ((infoChip(n) || {}).fechaNac || '') === c.fecha);
-            return `- Certificado con código id. CITES ${c.cod} (${c.especie ? c.especie + ', ' : ''}fecha de nacimiento ${c.fecha || '—'}): figura como marca del ejemplar "${c.marca || '—'}" en lugar del número de microchip.` +
-                (cand.length === 1 ? ` El microchip que corresponde a este ejemplar es el ${cand[0]}.` : '');
-        });
-        const asunto = `Solicitud de corrección de certificado${r.errores.length > 1 ? 's' : ''} de cría en cautividad – Criador ${MITECO_CRIADOR}${refRC ? ' (ref. ' + refRC + ')' : ''}`;
-        const cuerpo = `Buenos días:\n\nMe dirijo a ustedes como titular del criadero con código id. de criador ${MITECO_CRIADOR} (Martín Moreno González, NIF 23297528T) en relación con los certificados de cría en cautividad recibidos${refRC ? ' con referencia ' + refRC : ''}.\n\nHemos detectado el siguiente error:\n\n${lineas.join('\n')}\n\nLes ruego que emitan el certificado corregido, ya que, según indica el propio certificado, el código id. CITES debe constar en cualquier documento de transferencia del ejemplar y, mientras tanto, no podemos cederlo.\n\nQuedo a su disposición para cualquier aclaración o documentación adicional.\n\nUn saludo,\n\nMartín Moreno González\nCriador ${MITECO_CRIADOR}`;
+        const { asunto, cuerpo } = mitecoCorreoTexto(mitecoErroresDe(r));
         return `mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
     }
     function mitecoBotonCorreo(r) {
-        const href = mitecoCorreoHref(r);
-        return href ? `<a href="${href}" class="btn-mini naranja" style="display:block;text-align:center;padding:10px;font-size:0.82rem;margin:4px 0 10px;text-decoration:none;">✉️ CORREO A MITECO (reclamar ${r.errores.length > 1 ? 'los certificados' : 'el certificado'})</a><div style="font-size:0.7rem;color:var(--texto2);text-align:center;margin:-6px 0 10px;">Se abre el Mail ya escrito: Martín pone la dirección de MITECO y lo envía.</div>` : '';
+        // 02/12/2026: el correo lo manda Martín desde su móvil → queda un aviso en Inicio con el botón
+        if (!r || !r.errores.length) return '';
+        return `<div style="font-size:0.74rem;color:var(--texto2);text-align:center;margin:0 0 10px;">Al guardar, queda un aviso en <b>Inicio</b> (debajo de "Para presentar en SARA") con el botón para que Martín envíe el correo a MITECO con el certificado adjunto.</div>`;
     }
     function mitecoPapelesResumen() {
         const r = window._mitecoPapeles; if (!r) return;
@@ -4601,10 +4627,15 @@
             const lista = [...r.ok, ...r.cambia, ...r.igual];
             // El PDF de MITECO se guarda UNA vez; cada chip apunta a su página (su certificado).
             // Así los certificados de una cesión se montan desde un solo archivo y el PDF pesa poco.
-            prog('⏳ Guardando el PDF de MITECO…');
-            const ref = await guardarArchivoFS(r.bytes, { nombre: r.file.name || 'Papeles_MITECO.pdf', tipo: 'application/pdf', carpeta: 'papeles_miteco' });
+            // 02/12/2026: si todos los chips ya tenían su código (PDF subido otra vez), no se guarda de nuevo
+            const hayNuevos = r.ok.length + r.cambia.length > 0;
+            let ref = null;
+            if (hayNuevos) {
+                prog('⏳ Guardando el PDF de MITECO…');
+                ref = await guardarArchivoFS(r.bytes, { nombre: r.file.name || 'Papeles_MITECO.pdf', tipo: 'application/pdf', carpeta: 'papeles_miteco' });
+            }
             let i = 0;
-            for (const c of lista) {
+            for (const c of (hayNuevos ? lista : [])) {
                 prog(`⏳ Guardando código CITES ${++i} de ${lista.length}…`);
                 await updateDoc(doc(db, 'chips', c.chipId), { cites: c.cod, citesPendienteMiteco: false, fechaCitesMiteco: hoy, citesCert: { ref, pagina: c.pagina } });
             }
@@ -4616,6 +4647,8 @@
                 }
                 if (!x.yaRecibida) await pyn2MarcarPapeles(x.p.id);
             }
+            if (r.errores.length) { prog('⏳ Guardando los certificados con error…'); await mitecoErroresGuardar(r); }
+            await mitecoErroresLimpiar();
             registrarAuditoria('nuevo', 'miteco', `Papeles de MITECO subidos: ${lista.length} certificado(s) CITES · ${Object.values(r.puestas).map(x => x.p.idPuesta || x.p.detalle).join(', ')}${r.errores.length ? ' · ' + r.errores.length + ' con error de MITECO' : ''}`);
             window._mitecoPapeles = null;
             saraPanel('📥 PAPELES DE MITECO', `<div style="text-align:center;padding:16px 0;font-size:0.9rem;line-height:1.6;">✅ <b>${lista.length}</b> códigos CITES guardados y papeles marcados.<br>Ya salen en los documentos de cesión.${r.errores.length ? `<br><span style="color:var(--rojo);">❌ ${r.errores.length} certificado(s) con error: hay que reclamarlos a MITECO.</span>` : ''}</div>${mitecoBotonCorreo(r)}`);
@@ -4626,6 +4659,107 @@
             if (btn) btn.disabled = false;
         }
     };
+    // ══════════════════════════════════════════════════════════════
+    // 02/12/2026 — CERTIFICADOS DE MITECO CON ERROR (Patry): aviso en Inicio, debajo de
+    // "Para presentar en SARA", hasta que llegue el certificado corregido. Botón para que
+    // MARTÍN mande el correo desde su móvil con el PDF del certificado erróneo adjunto
+    // (menú Compartir del iPhone → Mail) y marca ✉ Enviado / No enviado.
+    // Se guarda en config/mitecoErrores { lista: [{cod, especie, fecha, marca, chip, puesta, refRC, pdfRef, creado, enviado}] }.
+    // ══════════════════════════════════════════════════════════════
+    window._mitecoErrores = [];
+    window._mitecoErrPdf = {}; // cod → File (precargado: el iPhone solo deja compartir justo al tocar)
+    onSnapshot(doc(db, 'config', 'mitecoErrores'), snap => {
+        window._mitecoErrores = snap.exists() ? (snap.data().lista || []) : [];
+        renderMitecoErrores();
+    }, () => {});
+    function mitecoErrResuelto(e) {
+        if (!e.chip) return false;
+        const cd = chipsData.find(x => x.numero === String(e.chip));
+        return !!(cd && cd.cites && cd.cites !== '');
+    }
+    async function mitecoErroresGuardar(r) {
+        const nuevos = mitecoErroresDe(r);
+        const lista = (window._mitecoErrores || []).slice();
+        const src = await PDFLib.PDFDocument.load(r.bytes.slice());
+        const hoy = new Date().toLocaleDateString('es-ES');
+        for (const e of nuevos) {
+            if (lista.some(x => x.cod === e.cod)) continue; // ya avisado
+            if (e.chip && mitecoErrResuelto(e)) continue;
+            const una = await PDFLib.PDFDocument.create();
+            const [pg] = await una.copyPages(src, [e.pagina]);
+            una.addPage(pg);
+            const pdfRef = await guardarArchivoFS(await una.save(), { nombre: `Certificado_${e.cod}.pdf`, tipo: 'application/pdf', carpeta: 'papeles_miteco_error' });
+            lista.push({ ...e, pdfRef, creado: hoy, enviado: null });
+        }
+        await setDoc(doc(db, 'config', 'mitecoErrores'), { lista });
+    }
+    // Quita los avisos cuyo chip ya tiene su código CITES (certificado corregido recibido)
+    async function mitecoErroresLimpiar() {
+        const lista = window._mitecoErrores || [];
+        const quedan = lista.filter(e => !mitecoErrResuelto(e));
+        if (quedan.length === lista.length) return;
+        for (const e of lista.filter(mitecoErrResuelto)) { try { if (e.pdfRef) await borrarArchivoFS(e.pdfRef); } catch (x) {} }
+        await setDoc(doc(db, 'config', 'mitecoErrores'), { lista: quedan });
+    }
+    window.mitecoErroresLimpiar = mitecoErroresLimpiar;
+    function renderMitecoErrores() {
+        const card = document.getElementById('card-miteco-err');
+        if (!card) return;
+        const lista = (window._mitecoErrores || []).filter(e => !mitecoErrResuelto(e));
+        if (!usuarioActual || !lista.length) { card.style.display = 'none'; card.innerHTML = ''; return; }
+        card.style.display = 'block';
+        lista.forEach(e => { if (e.pdfRef && !window._mitecoErrPdf[e.cod]) mitecoErrPrecargar(e); });
+        card.innerHTML = `<div class="mer-card"><div class="mer-tit">⚠️ Certificado erróneo de MITECO</div>` + lista.map(e => {
+            const env = e.enviado && e.enviado.fecha;
+            const chipTxt = e.chip ? `chip …${String(e.chip).slice(-6)}` : 'chip sin identificar';
+            return `<div class="mer-f">
+                <div class="mer-txt"><b>${e.puesta || e.especie || 'Cría'}</b> · ${chipTxt}<br><small>${e.cod} · marca "${e.marca || '—'}"</small><br>
+                    <span class="mer-est ${env ? 'si' : 'no'}" onclick="mitecoErrMarcar('${e.cod}')">${env ? '✓ Enviado ' + e.enviado.fecha : '✉ No enviado'}</span></div>
+                <button class="mer-b${env ? ' re' : ''}" onclick="mitecoErrEnviar('${e.cod}')">${env ? '↻ REENVIAR' : '✉️ ENVIAR'}</button>
+            </div>`;
+        }).join('') + `</div>`;
+    }
+    window.renderMitecoErrores = renderMitecoErrores;
+    async function mitecoErrPrecargar(e) {
+        try {
+            window._mitecoErrPdf[e.cod] = 'cargando';
+            const a = await leerArchivoCualquiera(e.pdfRef);
+            window._mitecoErrPdf[e.cod] = new File([a.blob], `Certificado_${e.cod}.pdf`, { type: 'application/pdf' });
+        } catch (x) { delete window._mitecoErrPdf[e.cod]; }
+    }
+    async function mitecoErrGuardarEnvio(cod, enviado) {
+        const lista = (window._mitecoErrores || []).map(e => e.cod === cod ? { ...e, enviado } : e);
+        await setDoc(doc(db, 'config', 'mitecoErrores'), { lista });
+    }
+    window.mitecoErrEnviar = async function(cod) {
+        const e = (window._mitecoErrores || []).find(x => x.cod === cod);
+        if (!e) return;
+        const { asunto, cuerpo } = mitecoCorreoTexto([e]);
+        const f = window._mitecoErrPdf[cod];
+        const marcar = () => mitecoErrGuardarEnvio(cod, { fecha: new Date().toLocaleDateString('es-ES'), por: (usuarioActual && usuarioActual.nombre) || '' }).catch(err => alert('Error: ' + err.message));
+        if (f instanceof File && navigator.canShare && navigator.canShare({ files: [f] })) {
+            try {
+                // El asunto va también en la 1ª línea por si el Mail no lo rellena solo
+                await navigator.share({ files: [f], title: asunto, text: `${asunto}\n\n${cuerpo}` });
+                await marcar();
+            } catch (err) { if (err && err.name !== 'AbortError') alert('No se ha podido abrir el menú Compartir: ' + err.message); }
+            return;
+        }
+        if (f === 'cargando') return alert('⏳ Preparando el certificado… vuelve a pulsar en un momento.');
+        // Ordenador / navegador sin "Compartir archivos": descarga el PDF y abre el correo para adjuntarlo a mano
+        if (f instanceof File) { const u = URL.createObjectURL(f); const l = document.createElement('a'); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+        window.location.href = `mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+        setTimeout(() => { if (confirm('¿Has enviado el correo a MITECO (con el certificado adjunto)?')) marcar(); }, 1500);
+    };
+    window.mitecoErrMarcar = async function(cod) {
+        const e = (window._mitecoErrores || []).find(x => x.cod === cod);
+        if (!e) return;
+        const env = e.enviado && e.enviado.fecha;
+        if (!confirm(env ? `¿Marcar como NO enviado? (ahora: enviado el ${e.enviado.fecha})` : '¿Marcar el correo como ENVIADO hoy?')) return;
+        try { await mitecoErrGuardarEnvio(cod, env ? null : { fecha: new Date().toLocaleDateString('es-ES'), por: (usuarioActual && usuarioActual.nombre) || '' }); }
+        catch (err) { alert('Error: ' + err.message); }
+    };
+
     // Certificados CITES de MITECO de unos chips, juntos en un PDF (para la cesión)
     async function certificadosCitesDe(numeros, nombre) {
         const certs = numeros.map(n => { const c = chipsData.find(x => x.numero === String(n)); return c && c.citesCert; }).filter(x => x && x.ref);
@@ -5929,6 +6063,7 @@
         });
         renderChips();
         actualizarContadorChips();
+        try { renderMitecoErrores(); } catch (e) {}
         const fi = document.getElementById('form-ingreso'); if (fi && fi.style.display !== 'none') renderVentaChips();
         const pc = document.getElementById('pantalla-cesion'); if (pc && pc.style.display !== 'none') renderCesionPendientes();
         // 24/09/2026: una baja por fallecimiento marca el chip y cambia el estado de PyN NUEVO
@@ -5970,6 +6105,7 @@
     // ── PRÓXIMAS ECLOSIONES (dashboard) ──────────────────────────
     // 30/09/2026: panel "PARA PRESENTAR EN SARA" de Inicio (Martín y Patry)
     function renderPanelSara() {
+        try { renderMitecoErrores(); } catch (e) {} // 02/12/2026: aviso de certificado erróneo justo debajo
         const card = document.getElementById('card-sara');
         if (!card) return;
         if (!usuarioActual || typeof pyn2EstadoPuesta !== 'function') { card.style.display = 'none'; return; }
