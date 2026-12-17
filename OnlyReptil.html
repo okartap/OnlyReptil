@@ -197,6 +197,13 @@
         .card-sara .cs-r { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.76rem; padding: 6px 2px; border-bottom: 1px solid var(--borde); color: var(--texto); }
         .card-sara .cs-r:last-child { border-bottom: none; }
         .card-sara .cs-r .ok { color: var(--verde); font-weight: 700; cursor: pointer; white-space: nowrap; }
+        /* 17/12/2026: botón de avisos en el móvil (Gestión) y vigilancia de los avisos */
+        .fila-avisos { grid-column: 1 / -1; margin-top: 1px; }
+        .fila-avisos.on .txt { color: var(--verde); }
+        .avi-card { margin-top: 10px; background: var(--tarjeta); border: 1px solid rgba(255,181,71,0.5); border-radius: 12px; padding: 11px 12px; text-align: center; cursor: pointer; }
+        .avi-card:active { opacity: 0.75; }
+        .avi-card b { display: block; font-size: 0.82rem; color: #ffb547; }
+        .avi-card span { font-size: 0.72rem; color: var(--texto2); }
         /* 02/12/2026: aviso de certificado de MITECO con error (Inicio) */
         .mer-card { margin-top: 10px; background: var(--tarjeta); border: 1px solid rgba(239,83,80,0.45); border-radius: 12px; padding: 10px 12px; text-align: center; }
         .mer-tit { font-size: 0.68rem; letter-spacing: 1.5px; color: var(--rojo); font-weight: 700; text-transform: uppercase; margin-bottom: 6px; }
@@ -488,6 +495,8 @@
             <div class="fila-gestion" onclick="irA('pantalla-cesion')"><span class="ico" style="color:var(--verde);">📄</span><span class="txt">Cesión</span></div>
             <div class="fila-gestion" onclick="irA('pantalla-auditoria')"><span class="ico" style="color:var(--texto2);">📋</span><span class="txt">Historial</span></div>
             <!-- 14/11/2026: quitado el botón ✍️ Firma (la firma ya está guardada). Para cambiarla: abrirFirma() -->
+            <!-- 17/12/2026: avisos en el móvil (Patry) -->
+            <div class="fila-gestion fila-avisos" id="avi-boton" onclick="aviActivar()"><span class="ico" id="avi-boton-ico">🔔</span><span class="txt" id="avi-boton-txt">Activar avisos en este móvil</span></div>
         </div>
 
         <!-- 30/09/2026: PARA PRESENTAR EN SARA — panel sencillo para Martín (y Patry) con los
@@ -496,6 +505,8 @@
         <input type="file" id="sara-bloque-input" accept="application/pdf" multiple style="display:none;" onchange="saraBloqueLeer(this)">
         <!-- 02/12/2026: certificados de MITECO con error → correo de Martín con el PDF adjunto -->
         <div id="card-miteco-err" style="display:none;"></div>
+        <!-- 17/12/2026: vigilancia de los avisos del móvil (GitHub parado / móvil que ya no recibe) -->
+        <div id="card-avisos-estado" style="display:none;"></div>
 
         <!-- Próximas eclosiones -->
         <div id="card-eclosiones" style="margin-top:16px;background:var(--tarjeta);border-radius:12px;padding:14px;border:1px solid var(--borde);text-align:center;display:none;">
@@ -1638,6 +1649,7 @@
     // forzamos una recarga limpia hacia la pantalla de login en vez de dejar la app
     // a medias con datos que no se pueden leer. Solo se hace una vez por visita.
     onAuthStateChanged(authApp, (user) => {
+        if (user) setTimeout(() => { try { aviLeer(); } catch (e) {} }, 1500); // 17/12/2026: avisos en el móvil
         const habiaSesionGuardada = !!localStorage.getItem('onlyreptil_user');
         if (habiaSesionGuardada && !user && !sessionStorage.getItem('onlyreptil_auth_resync')) {
             sessionStorage.setItem('onlyreptil_auth_resync', '1');
@@ -4758,6 +4770,102 @@
         if (!confirm(env ? `¿Marcar como NO enviado? (ahora: enviado el ${e.enviado.fecha})` : '¿Marcar el correo como ENVIADO hoy?')) return;
         try { await mitecoErrGuardarEnvio(cod, env ? null : { fecha: new Date().toLocaleDateString('es-ES'), por: (usuarioActual && usuarioActual.nombre) || '' }); }
         catch (err) { alert('Error: ' + err.message); }
+    };
+
+    // ══════════════════════════════════════════════════════════════
+    // 17/12/2026 — AVISOS EN EL MÓVIL (Patry; copiado de GestInmo). Sin servidor de pago:
+    // cada aparato crea su propia pareja de claves Web Push (VAPID) con WebCrypto, se
+    // suscribe con el service worker (sw.js, solo avisos) y guarda la suscripción en
+    // config/pushSubs { subs: { <idAparato>: {...} } }. Una tarea programada de GitHub
+    // (avisos/enviar.mjs) la lee con la cuenta de servicio y manda los avisos a TODOS los
+    // aparatos (Patry y Martín). En el iPhone: iOS 16.4+ y abrir la app desde el icono.
+    // Vigilancia: el script deja config/avisosEstado (última ejecución + aparatos que ya no
+    // aceptan avisos); la app SOLO lo lee al abrirse.
+    // ══════════════════════════════════════════════════════════════
+    const AVI_GITHUB = 'https://github.com/okartap/onlyreptil/actions/workflows/avisos.yml';
+    window._aviSubs = {}; window._aviEstado = null; window._aviLeido = false;
+    function aviSoportado() { return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window); }
+    function aviB64u(buf) { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+    function aviDeB64u(t) { t = String(t).replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) t += '='; const r = atob(t), a = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+    function aviIdAparato() { let id = localStorage.getItem('onlyreptil_aparato_id'); if (!id) { id = 'ap_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); localStorage.setItem('onlyreptil_aparato_id', id); } return id; }
+    function aviMio() { return window._aviSubs[aviIdAparato()] || null; }
+    function aviCaducadoMio() {
+        const E = window._aviEstado, mio = aviMio();
+        if (!E || !(E.caducados || []).includes(aviIdAparato())) return false;
+        return !(mio && mio.updatedAt && E.ultima && mio.updatedAt > E.ultima); // si ya se reactivó después, no
+    }
+    if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker:', err)); }); }
+    async function aviLeer() {
+        try {
+            const [a, b] = await Promise.all([getDoc(doc(db, 'config', 'pushSubs')), getDoc(doc(db, 'config', 'avisosEstado'))]);
+            window._aviSubs = a.exists() ? (a.data().subs || {}) : {};
+            window._aviEstado = b.exists() ? b.data() : null;
+            window._aviLeido = true;
+        } catch (e) { console.warn('Avisos:', e.message); }
+        aviPintar();
+        // Al abrir: si el permiso sigue dado, se comprueba que la suscripción siga viva (en iPhone a veces se pierde)
+        try { if (aviSoportado() && Notification.permission === 'granted' && aviMio() && !aviCaducadoMio()) { if (await aviSuscribir()) aviPintar(); } } catch (e) {}
+    }
+    window.aviLeer = aviLeer;
+    async function aviSuscribir() {
+        const reg = await navigator.serviceWorker.ready;
+        const id = aviIdAparato(), mio = aviMio();
+        let pub = mio && mio.vapidPub, priv = mio && mio.vapidPriv;
+        if (!pub || !priv) {
+            const par = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+            pub = aviB64u(await crypto.subtle.exportKey('raw', par.publicKey));
+            priv = (await crypto.subtle.exportKey('jwk', par.privateKey)).d;
+        }
+        let sub = await reg.pushManager.getSubscription();
+        if (sub) {
+            const k = sub.options && sub.options.applicationServerKey ? aviB64u(sub.options.applicationServerKey) : '';
+            if (k !== pub || aviCaducadoMio()) { try { await sub.unsubscribe(); } catch (e) {} sub = null; }
+        }
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: aviDeB64u(pub) });
+        const j = sub.toJSON();
+        if (mio && mio.endpoint === j.endpoint && mio.vapidPub === pub && !mio.deleted && !mio.caducado) return false; // ya estaba al día
+        const u = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Android' : 'Ordenador';
+        const nuevo = { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, vapidPub: pub, vapidPriv: priv, aparato: u,
+            quien: (usuarioActual && usuarioActual.nombre) || '', updatedAt: new Date().toISOString(), caducado: null };
+        await _fsSetDoc(doc(db, 'config', 'pushSubs'), { subs: { [id]: nuevo } }, { merge: true });
+        window._aviSubs[id] = nuevo;
+        return true;
+    }
+    window.aviActivar = async function() {
+        if (aviMio() && !aviCaducadoMio() && window.Notification && Notification.permission === 'granted') {
+            return alert('🟢 Los avisos ya están activados en este móvil.\n\nLlegan cada día a las 7:00 a todos los móviles que los tengan activados (Patry y Martín).');
+        }
+        if (!aviSoportado()) return alert('Este aparato no admite avisos.\n\nEn el iPhone: necesita iOS 16.4 o superior y abrir OnlyReptil desde el icono de la pantalla de inicio (no desde Safari).');
+        try {
+            const perm = await Notification.requestPermission();
+            if (perm !== 'granted') return alert('No has dado permiso para los avisos. Puedes activarlo en Ajustes del iPhone → Notificaciones → OnlyReptil.');
+            await aviSuscribir();
+            aviPintar();
+            alert('✅ Avisos activados en este móvil.');
+        } catch (e) { alert('No se pudieron activar los avisos: ' + (e && e.message ? e.message : e)); }
+    };
+    function aviPintar() {
+        // Botón de Gestión
+        const b = document.getElementById('avi-boton'), t = document.getElementById('avi-boton-txt'), ic = document.getElementById('avi-boton-ico');
+        const on = !!(aviMio() && !aviCaducadoMio() && window.Notification && Notification.permission === 'granted');
+        if (b && t && ic) { b.classList.toggle('on', on); t.textContent = on ? 'Avisos activados en este móvil' : 'Activar avisos en este móvil'; ic.textContent = on ? '🟢' : '🔔'; }
+        // Vigilancia (Inicio, debajo de SARA / certificado erróneo)
+        const card = document.getElementById('card-avisos-estado');
+        if (!card) return;
+        const E = window._aviEstado;
+        const activos = Object.values(window._aviSubs || {}).filter(x => x && !x.deleted);
+        let html = '';
+        if (E && E.ultima && activos.length) { // sin estado aún (antes de la 1ª ejecución diaria) no sale nada
+            const dias = Math.floor((Date.now() - Date.parse(E.ultima)) / 86400000);
+            if (dias >= 2 && usuarioActual && usuarioActual.rol === 'admin')
+                html += `<div class="avi-card" onclick="aviAyudaParado()"><b>🔕 Los avisos del móvil llevan ${dias} días sin enviarse</b><span>Puede que GitHub haya parado la tarea diaria · pulsa para ver cómo reactivarla</span></div>`;
+            if (aviCaducadoMio())
+                html += `<div class="avi-card" onclick="aviActivar()"><b>🔕 Este móvil ha dejado de recibir los avisos</b><span>Pulsa para volver a activarlos</span></div>`;
+        }
+        card.innerHTML = html; card.style.display = html ? 'block' : 'none';
+    }
+    window.aviAyudaParado = function() {
+        if (confirm('🔕 Avisos del móvil parados\n\nGitHub desactiva las tareas programadas de un repositorio que pasa 60 días sin cambios. La tarea hace un cambio automático cada mes para evitarlo, pero si aun así se ha parado:\n\nGitHub → okartap/onlyreptil → Actions → "Avisos OnlyReptil" → pulsa "Enable workflow".\n\nSi no lo ves, díselo a Claude.\n\n¿Abrir GitHub ahora?')) window.open(AVI_GITHUB, '_blank');
     };
 
     // Certificados CITES de MITECO de unos chips, juntos en un PDF (para la cesión)
