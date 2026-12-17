@@ -1839,6 +1839,7 @@
 
     onSnapshot(query(collection(db,"caja"),orderBy("timestamp","asc")), snap => {
         historico=[]; inventario={};
+        try { aviDatos('caja'); } catch (e) {} // 17/12/2026: avisos del móvil
         snap.forEach(d=>{ const data={id:d.id,...d.data()}; historico.push(data); if(data.tipo==='ingreso'&&data.especie&&data.cant){ inventario[data.especie]=(inventario[data.especie]||0)-parseInt(data.cant); } if(data.tipo==='gasto'&&data.especie&&data.cant){ inventario[data.especie]=(inventario[data.especie]||0)+parseInt(data.cant); } });
         window._inventario = inventario;
         if(window._stockBio) recalcularStock();
@@ -1862,6 +1863,7 @@
 
     onSnapshot(query(collection(db,"bio"),orderBy("timestamp","asc")), snap => {
         histBio=[];
+        try { aviDatos('bio'); } catch (e) {} // 17/12/2026: avisos del móvil
         const docs = [];
         snap.forEach(d=>{ const data={id:d.id,...d.data()}; histBio.push(data); docs.push(data); });
 
@@ -1920,6 +1922,7 @@
     onSnapshot(collection(db, 'cites_estado'), snap => {
         citesEstadoData = {};
         snap.forEach(d => { citesEstadoData[d.id] = d.data(); });
+        try { aviDatos('cites'); } catch (e) {} // 17/12/2026: avisos del móvil
         if (typeof renderCitesLista === 'function' && document.getElementById('pantalla-miteco') && document.getElementById('pantalla-miteco').style.display !== 'none' && document.getElementById('tab-cites') && document.getElementById('tab-cites').style.display !== 'none') renderCitesLista();
         if (typeof renderPynNuevo === 'function' && document.getElementById('pantalla-pyn2') && document.getElementById('pantalla-pyn2').style.display !== 'none') renderPynNuevo();
     });
@@ -4682,6 +4685,7 @@
     window._mitecoErrPdf = {}; // cod → File (precargado: el iPhone solo deja compartir justo al tocar)
     onSnapshot(doc(db, 'config', 'mitecoErrores'), snap => {
         window._mitecoErrores = snap.exists() ? (snap.data().lista || []) : [];
+        try { aviDatos('miteco'); } catch (e) {} // 17/12/2026: avisos del móvil
         renderMitecoErrores();
     }, () => {});
     function mitecoErrResuelto(e) {
@@ -4797,10 +4801,12 @@
     if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker:', err)); }); }
     async function aviLeer() {
         try {
-            const [a, b] = await Promise.all([getDoc(doc(db, 'config', 'pushSubs')), getDoc(doc(db, 'config', 'avisosEstado'))]);
+            const [a, b, c] = await Promise.all([getDoc(doc(db, 'config', 'pushSubs')), getDoc(doc(db, 'config', 'avisosEstado')), getDoc(doc(db, 'config', 'avisosProg'))]);
             window._aviSubs = a.exists() ? (a.data().subs || {}) : {};
             window._aviEstado = b.exists() ? b.data() : null;
+            window._aviProg = c.exists() ? c.data() : {};
             window._aviLeido = true;
+            aviDatos('prog');
         } catch (e) { console.warn('Avisos:', e.message); }
         aviPintar();
         // Al abrir: si el permiso sigue dado, se comprueba que la suscripción siga viva (en iPhone a veces se pierde)
@@ -4833,7 +4839,14 @@
     }
     window.aviActivar = async function() {
         if (aviMio() && !aviCaducadoMio() && window.Notification && Notification.permission === 'granted') {
-            return alert('🟢 Los avisos ya están activados en este móvil.\n\nLlegan cada día a las 7:00 a todos los móviles que los tengan activados (Patry y Martín).');
+            // 17/12/2026: además enseña los próximos avisos que hay programados (para comprobarlos)
+            let prox = '';
+            try {
+                const hoy = aviHoy();
+                const l = aviCalcular().items.filter(x => x.fecha >= hoy).slice(0, 10);
+                prox = l.length ? '\n\nPróximos avisos:\n' + l.map(x => `• ${x.fecha.slice(8, 10)}/${x.fecha.slice(5, 7)} — ${x.body}`).join('\n') : '\n\nAhora mismo no hay ningún aviso programado.';
+            } catch (e) {}
+            return alert('🟢 Los avisos ya están activados en este móvil.\n\nLlegan cada día a las 7:00 a todos los móviles que los tengan activados (Patry y Martín).' + prox);
         }
         if (!aviSoportado()) return alert('Este aparato no admite avisos.\n\nEn el iPhone: necesita iOS 16.4 o superior y abrir OnlyReptil desde el icono de la pantalla de inicio (no desde Safari).');
         try {
@@ -4867,6 +4880,208 @@
     window.aviAyudaParado = function() {
         if (confirm('🔕 Avisos del móvil parados\n\nGitHub desactiva las tareas programadas de un repositorio que pasa 60 días sin cambios. La tarea hace un cambio automático cada mes para evitarlo, pero si aun así se ha parado:\n\nGitHub → okartap/onlyreptil → Actions → "Avisos OnlyReptil" → pulsa "Enable workflow".\n\nSi no lo ves, díselo a Claude.\n\n¿Abrir GitHub ahora?')) window.open(AVI_GITHUB, '_blank');
     };
+
+    // ── 17/12/2026: LISTA DE AVISOS (aprobada por Patry uno a uno; ver claude/avisos_movil_261217.md) ──
+    // Cada vez que se abre la app (con todos los datos ya leídos) se calculan los avisos con su
+    // fecha desde hace 3 días hasta dentro de 60 y se guardan en config/avisosProg (solo si han
+    // cambiado). La tarea de GitHub envía a las 7:00 los del día. Todos a los dos móviles.
+    // Los que "se repiten" llevan la fecha en su id, así cada repetición se envía una sola vez.
+    const AVI_ATRAS = 3, AVI_HORIZONTE = 60;
+    const AVI_NECESARIOS = ['caja', 'bio', 'cites', 'parejas', 'parentales', 'chips', 'miteco', 'prog'];
+    window._aviCarg = window._aviCarg || {};
+    let _aviT = null;
+    function aviDatos(k) {
+        window._aviCarg[k] = true;
+        clearTimeout(_aviT);
+        _aviT = setTimeout(() => { try { aviProgramar(); } catch (e) { console.warn('Avisos (programar):', e); } try { aviNavPendiente(); } catch (e) {} }, 6000);
+    }
+    function aviISO(f) {
+        if (!f) return '';
+        f = String(f).trim();
+        let m = f.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+        m = f.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+        return '';
+    }
+    function aviHoy() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+    function aviSuma(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+    function aviDif(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000); }
+    function aviMin(lista) { const l = lista.map(aviISO).filter(Boolean).sort(); return l[0] || ''; }
+    function aviMax(lista) { const l = lista.map(aviISO).filter(Boolean).sort(); return l[l.length - 1] || ''; }
+    function aviPlural(n, s, p) { return `${n} ${n === 1 ? s : (p || s + 's')}`; }
+    function aviListaY(a) { return a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1]; }
+    // Fechas de un aviso: 'una' (solo ese día), 'semana' (ese día y cada 7) o 'pauta' (aviso 8: a los 30 y 60 días y luego cada 15)
+    function aviFechas(inicio, modo, desde, hasta) {
+        const out = [];
+        if (!inicio) return out;
+        if (modo === 'una') { if (inicio >= desde && inicio <= hasta) out.push(inicio); return out; }
+        if (modo === 'semana') {
+            let f = inicio;
+            if (f < desde) { const k = Math.ceil(aviDif(f, desde) / 7); f = aviSuma(f, 7 * k); }
+            for (; f <= hasta; f = aviSuma(f, 7)) out.push(f);
+            return out;
+        }
+        // pauta: inicio = fecha de partida (S); avisos en S+30, S+60, S+75, S+90…
+        const dias = [30, 60];
+        for (let d = 75; aviSuma(inicio, d) <= hasta; d += 15) dias.push(d);
+        dias.forEach(d => { const f = aviSuma(inicio, d); if (f >= desde && f <= hasta) out.push(f); });
+        return out;
+    }
+    function aviCalcular() {
+        const hoy = aviHoy(), desde = aviSuma(hoy, -AVI_ATRAS), hasta = aviSuma(hoy, AVI_HORIZONTE);
+        const items = [], marcas = Object.assign({}, (window._aviProg && window._aviProg.marcas) || {});
+        const add = (id, fecha, body, nav) => { if (fecha >= desde && fecha <= hasta) items.push({ id, fecha, title: 'OnlyReptil', body, nav }); };
+        const enPlantel = new Set(parentalesData.filter(x => x.marca).map(x => limpiarNumChip(x.marca)));
+        const saraPend = [];
+        histBio.filter(b => b.tipo === 'puesta' && !b.esPrueba).forEach(p => {
+            let est; try { est = pyn2EstadoPuesta(p); } catch (e) { return; }
+            if (est.cerradaSinCrias || est.cedidaTotal) return;
+            const nom = p.idPuesta || p.detalle || 'Puesta';
+            const grupo = pyn2Grupo(p);
+            const navP = { p: 'puesta', id: grupo[0] };
+            const huevos = parseInt(p.cant) || 0;
+            const ecl = aviISO(p.fechaEclosionEstimada);
+            // 1 · Esta semana deben empezar los nacimientos (3 días antes; uno por puesta)
+            if (ecl && !p.cerrada && est.totalNacidos < huevos)
+                aviFechas(aviSuma(ecl, -3), 'una', desde, hasta).forEach(f => add(`a1_${p.id}`, f, `🥚 Esta semana deben empezar los nacimientos de ${nom} (${aviPlural(huevos, 'huevo')})`, navP));
+            // 3 · Eclosión prevista hace 30 días sin nacimientos (y cada semana)
+            if (ecl && !p.cerrada && !est.pasoNacimiento)
+                aviFechas(aviSuma(ecl, 30), 'semana', desde, hasta).forEach(f => add(`a3_${p.id}_${f}`, f, `⚠️ ${nom}: la eclosión estaba prevista hace ${aviDif(ecl, f)} días y no hay nacimientos registrados`, navP));
+            // 4 · Sin notificar a MITECO (7 días después de la puesta y cada semana)
+            const fp = aviISO(p.fecha);
+            if (fp && !est.pasoNotificada)
+                aviFechas(aviSuma(fp, 7), 'semana', desde, hasta).forEach(f => add(`a4_${p.id}_${f}`, f, `✉ ${nom} está sin notificar a MITECO`, navP));
+            // 5 · PyN sin actualizar con los nacimientos (3 días después y cada semana)
+            if (est.pasoNacimiento && !est.pasoActualizada) {
+                const fn = aviMin(est.nacsPropios.map(n => n.fecha));
+                if (fn) aviFechas(aviSuma(fn, 3), 'semana', desde, hasta).forEach(f => add(`a5_${p.id}_${f}`, f, `🔄 ${nom}: actualiza la notificación PyN con los nacimientos`, navP));
+            }
+            // Lo demás va por grupo de puestas (un mismo certificado / Excel / SARA): solo en la principal
+            if (pyn2EsSecundaria(p)) return;
+            const ids = [nom].concat((est.otrasPuestas || []).map(o => o.idPuesta || o.detalle)).join(' + ');
+            const nacsAct = est.todosNacs.filter(n => !pyn2NacTodoMuerto(n));
+            const fNac = aviMin(nacsAct.map(n => n.fecha));
+            // 6a · Falta generar el certificado veterinario (7 días después del nacimiento y cada semana)
+            if (nacsAct.length && !est.pasoCertEnviado && fNac) {
+                const txt = est.nacsSinChip.length ? `🩺 ${ids}: falta poner chips a las crías para el certificado veterinario` : `🩺 ${ids}: falta generar el certificado veterinario`;
+                aviFechas(aviSuma(fNac, 7), 'semana', desde, hasta).forEach(f => add(`a6a_${p.id}_${f}`, f, txt, navP));
+            }
+            // 6b · Enviado al veterinario y sin volver firmado (14 días después y cada semana)
+            if (est.pasoCertEnviado && !est.pasoVet) {
+                const fe = aviMin(nacsAct.map(n => n.fechaCertVetEnviado));
+                if (fe) aviFechas(aviSuma(fe, 14), 'semana', desde, hasta).forEach(f => add(`a6b_${p.id}_${f}`, f, `🩺 ${ids}: certificado enviado al veterinario hace ${aviDif(fe, f)} días y aún sin subir firmado`, navP));
+            }
+            // 7 · Para presentar en red SARA (se juntan todas en un aviso, más abajo)
+            if (est.pasoCsv && !est.pasoSara) {
+                const fc = aviMin(nacsAct.map(n => n.fechaCSVExportado || n.fechaEnvioCSV));
+                if (fc) saraPend.push({ ids, inicio: aviSuma(fc, 3) });
+            }
+            // 8 · Esperando papeles de MITECO (30 y 60 días después de SARA y luego cada 15)
+            if (est.pasoSara && !est.pasoPapeles) {
+                const fs = aviMin(nacsAct.map(n => n.saraFechaPresentacion || n.fechaEnvioCSV || n.fechaCSVExportado));
+                if (fs) aviFechas(fs, 'pauta', desde, hasta).forEach(f => add(`a8_${p.id}_${f}`, f, `⏳ ${ids} lleva ${aviDif(fs, f)} días esperando los papeles de MITECO`, { p: 'fase', f: 'esperando' }));
+            }
+            // 10 · Crías esperando el certificado CITES (Apéndice I; misma pauta que el 8, desde los papeles)
+            if (est.pasoPapeles && est.citesInfo.aplica && !est.citesInfo.listo) {
+                const fpap = aviMin(nacsAct.map(n => n.fechaPapelesMiteco));
+                const nPend = est.citesInfo.chips.filter(({ nacId, chip }) => { const x = citesEstadoData[nacId + '_' + chip]; return !(x && x.estado === 'certificado_recibido'); }).length;
+                if (fpap && nPend) aviFechas(fpap, 'pauta', desde, hasta).forEach(f => add(`a10_${p.id}_${f}`, f, `📜 ${ids}: ${aviPlural(nPend, 'cría', 'crías')} esperando el certificado CITES`, navP));
+            }
+            // 11 · Lista para cesión (una vez, el día siguiente a tener papeles y CITES)
+            if (est.completa) {
+                const chipsP = [...new Set(est.todosNacs.flatMap(n => n.chipsAsignados || []).map(String))]
+                    .map(c => chipsData.find(x => x.numero === c) || { numero: c })
+                    .filter(c => !c.bajaMuerte && !c.cedido && !enPlantel.has(c.numero));
+                const nPend = chipsP.filter(c => c.citesPendienteMiteco).length, nCeder = chipsP.length - nPend;
+                let fl = aviMax(nacsAct.map(n => n.fechaPapelesMiteco));
+                if (est.citesInfo.aplica) fl = aviMax([fl].concat(est.citesInfo.chips.map(({ nacId, chip }) => (citesEstadoData[nacId + '_' + chip] || {}).updatedAt)));
+                if (fl && chipsP.length) aviFechas(aviSuma(fl, 1), 'una', desde, hasta).forEach(f => add(`a11_${p.id}`, f, `✅ ${ids} ya está lista para cesión: ${aviPlural(nCeder, 'cría', 'crías')} por ceder${nPend ? ` · ${nPend} sin certificado` : ''}`, { p: 'pantalla', id: 'pantalla-cesion' }));
+            }
+        });
+        // 7 · Un solo aviso con todas las puestas para presentar en SARA (cada semana)
+        if (saraPend.length) {
+            const ini = saraPend.map(x => x.inicio).sort()[0];
+            aviFechas(ini, 'semana', desde, hasta).forEach(f => {
+                const l = saraPend.filter(x => x.inicio <= f).map(x => x.ids);
+                if (l.length) add(`a7_${f}`, f, `📤 Hay ${aviPlural(l.length, 'puesta')} para presentar en red SARA: ${aviListaY(l)}`, { p: 'inicio', card: 'card-sara' });
+            });
+        }
+        // 9 · Certificado erróneo de MITECO
+        (window._mitecoErrores || []).filter(e => !mitecoErrResuelto(e)).forEach(e => {
+            const quien = (e.puesta || e.cod) + (e.chip ? ` (chip …${String(e.chip).slice(-6)})` : '');
+            const nav = { p: 'inicio', card: 'card-miteco-err' };
+            if (!(e.enviado && e.enviado.fecha)) {
+                const fc = aviISO(e.creado);
+                if (fc) aviFechas(aviSuma(fc, 1), 'semana', desde, hasta).forEach(f => add(`a9a_${e.cod}_${f}`, f, `✉️ Falta enviar el correo a MITECO por el certificado erróneo de ${quien}`, nav));
+            } else {
+                const fe = aviISO(e.enviado.fecha);
+                if (fe) aviFechas(fe, 'pauta', desde, hasta).forEach(f => add(`a9b_${e.cod}_${f}`, f, `⏳ Hace ${aviDif(fe, f)} días que pedisteis a MITECO el certificado corregido de ${quien} y aún no ha llegado`, nav));
+            }
+        });
+        // 12 · Quedan pocos chips (al bajar de 50 y de 20; vuelve a avisar si se reponen y bajan otra vez)
+        if (chipsData.length) {
+            const libres = chipsData.filter(c => !c.usado).length;
+            [50, 20].forEach(lim => {
+                const k = 'chips' + lim;
+                if (libres >= lim) { delete marcas[k]; return; }
+                if (!marcas[k]) marcas[k] = hoy;
+            });
+            [50, 20].forEach(lim => {
+                const m = marcas['chips' + lim];
+                if (!m || (lim === 50 && marcas.chips20 === m)) return; // si baja de golpe de 50 a menos de 20, solo el de 20
+                aviFechas(aviSuma(m, 1), 'una', desde, hasta).forEach(f => add(`a12_${lim}_${m}`, f, `🔖 Quedan ${aviPlural(libres, 'chip libre', 'chips libres')}`, { p: 'pantalla', id: 'pantalla-chips' }));
+            });
+        }
+        // 13 · Lectura de la luz: 1 de junio y 1 de diciembre (no si se apuntó en los 25 días anteriores)
+        let ultLuz = ''; try { const u = luzUltima(); ultLuz = u ? aviISO(u.fecha) : ''; } catch (e) {}
+        const y = parseInt(hoy.slice(0, 4), 10);
+        [`${y}-06-01`, `${y}-12-01`, `${y + 1}-06-01`].forEach(f => {
+            if (ultLuz && ultLuz <= f && aviDif(ultLuz, f) <= 25) return;
+            aviFechas(f, 'una', desde, hasta).forEach(x => add(`a13_${x}`, x, '⚡ Toca apuntar la lectura de la luz', { p: 'pantalla', id: 'pantalla-electricidad' }));
+        });
+        items.sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (a.id < b.id ? -1 : 1));
+        return { items, marcas };
+    }
+    window.aviCalcular = aviCalcular;
+    // Guarda la lista en la nube (solo con todos los datos leídos y solo si ha cambiado)
+    async function aviProgramar() {
+        if (!usuarioActual || !window._aviLeido) return;
+        if (!AVI_NECESARIOS.every(k => window._aviCarg[k])) return;
+        const { items, marcas } = aviCalcular();
+        const ant = window._aviProg || {};
+        if (JSON.stringify(ant.items || []) === JSON.stringify(items) && JSON.stringify(ant.marcas || {}) === JSON.stringify(marcas)) return;
+        const nuevo = { items, marcas, gen: new Date().toISOString() };
+        await _fsSetDoc(doc(db, 'config', 'avisosProg'), nuevo);
+        window._aviProg = nuevo;
+    }
+    // ── Al tocar un aviso: abrir la pantalla donde se resuelve ──
+    function aviIr(nav) {
+        if (!nav || !usuarioActual) return;
+        if (nav.p === 'puesta') { window._pyn2ScrollAPuestaId = nav.id; irA('pantalla-pyn2'); return; }
+        if (nav.p === 'fase') { irA('pantalla-pyn2'); window.setPyn2Filtro(nav.f); return; }
+        if (nav.p === 'pantalla') { irA(nav.id); return; }
+        if (nav.p === 'inicio') {
+            irA('pantalla-inicio');
+            setTimeout(() => { const el = document.getElementById(nav.card); if (el && el.style.display !== 'none') el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
+        }
+    }
+    window.aviIr = aviIr;
+    // Abierta desde un aviso (?av=…): se recuerda y se ejecuta en cuanto hay sesión y datos
+    try {
+        const av = new URLSearchParams(location.search).get('av');
+        if (av) { sessionStorage.setItem('onlyreptil_av', av); history.replaceState(null, '', location.pathname); }
+    } catch (e) {}
+    function aviNavPendiente() {
+        const av = sessionStorage.getItem('onlyreptil_av');
+        if (!av || !usuarioActual || !window._aviCarg.bio) return;
+        sessionStorage.removeItem('onlyreptil_av');
+        try { aviIr(JSON.parse(av)); } catch (e) {}
+    }
+    // App ya abierta: el service worker le pasa el aviso tocado
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => {
+        if (ev.data && ev.data.tipo === 'onlyreptil-aviso') aviIr(ev.data.nav);
+    });
 
     // Certificados CITES de MITECO de unos chips, juntos en un PDF (para la cesión)
     async function certificadosCitesDe(numeros, nombre) {
@@ -5569,6 +5784,7 @@
 
     onSnapshot(collection(db, 'parejas'), snap => {
         parejasData = [];
+        try { aviDatos('parejas'); } catch (e) {} // 17/12/2026: avisos del móvil
         snap.forEach(d => parejasData.push({ id: d.id, ...d.data() }));
         // Si el form de puesta está abierto, refrescar el selector
         const formPuesta = document.getElementById('form-puesta');
@@ -5993,6 +6209,7 @@
 
     onSnapshot(query(collection(db, 'parentales'), orderBy('nombre', 'asc')), snap => {
         parentalesData = [];
+        try { aviDatos('parentales'); } catch (e) {} // 17/12/2026: avisos del móvil
         snap.forEach(d => parentalesData.push({ id: d.id, ...d.data() }));
         window._parentalesData = parentalesData;
         sincronizarFiltroEspecie();
@@ -6162,6 +6379,7 @@
 
     onSnapshot(collection(db, 'chips'), snap => {
         chipsData = [];
+        try { aviDatos('chips'); } catch (e) {} // 17/12/2026: avisos del móvil
         snap.forEach(d => chipsData.push({ id: d.id, ...d.data() }));
         // Ordenar numéricamente (Firestore ordena como texto si el campo es string)
         chipsData.sort((a, b) => {
