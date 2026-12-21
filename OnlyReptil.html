@@ -4588,11 +4588,13 @@
     // 14/11/2026: correo ya redactado para reclamar a MITECO los certificados con error.
     // Se abre el Mail del móvil sin destinatario: lo pone Martín (es el titular) y lo envía.
     // 02/12/2026: texto del correo a partir de errores ya guardados [{cod, especie, fecha, marca, chip, refRC}]
+    const MITECO_EMAIL_CRIADORES = 'bzn-criadores@miteco.es'; // 21/12/2026: sale en el oficio de MITECO (RC-2026-0657)
     function mitecoCorreoTexto(errs) {
         const refRC = errs.map(e => e.refRC).filter(Boolean)[0] || '';
         const lineas = errs.map(c => `- Certificado con código id. CITES ${c.cod} (${c.especie ? c.especie + ', ' : ''}fecha de nacimiento ${c.fecha || '—'}): figura como marca del ejemplar "${c.marca || '—'}" en lugar del número de microchip.` +
             (c.chip ? ` El microchip que corresponde a este ejemplar es el ${c.chip}.` : ''));
-        const asunto = `Solicitud de corrección de certificado${errs.length > 1 ? 's' : ''} de cría en cautividad – Criador ${MITECO_CRIADOR}${refRC ? ' (ref. ' + refRC + ')' : ''}`;
+        // 21/12/2026 (Patry): el asunto lleva el nombre y el nº de criador de Martín
+        const asunto = `Martín Moreno González – Criador ${MITECO_CRIADOR} – Corrección de certificado${errs.length > 1 ? 's' : ''} de cría en cautividad${refRC ? ' (ref. ' + refRC + ')' : ''}`;
         const cuerpo = `Buenos días:\n\nMe dirijo a ustedes como titular del criadero con código id. de criador ${MITECO_CRIADOR} (Martín Moreno González, NIF 23297528T) en relación con los certificados de cría en cautividad recibidos${refRC ? ' con referencia ' + refRC : ''}.\n\nHemos detectado el siguiente error${errs.length > 1 ? ' (se adjuntan los certificados)' : ' (se adjunta el certificado)'}:\n\n${lineas.join('\n')}\n\nLes ruego que emitan el certificado corregido, ya que, según indica el propio certificado, el código id. CITES debe constar en cualquier documento de transferencia del ejemplar y, mientras tanto, no podemos cederlo.\n\nQuedo a su disposición para cualquier aclaración o documentación adicional.\n\nUn saludo,\n\nMartín Moreno González\nCriador ${MITECO_CRIADOR}`;
         return { asunto, cuerpo };
     }
@@ -4609,7 +4611,7 @@
     function mitecoCorreoHref(r) {
         if (!r || !r.errores.length) return '';
         const { asunto, cuerpo } = mitecoCorreoTexto(mitecoErroresDe(r));
-        return `mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+        return `mailto:${MITECO_EMAIL_CRIADORES}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
     }
     function mitecoBotonCorreo(r) {
         // 02/12/2026: el correo lo manda Martín desde su móvil → queda un aviso en Inicio con el botón
@@ -4753,24 +4755,46 @@
         const lista = (window._mitecoErrores || []).map(e => e.cod === cod ? { ...e, enviado } : e);
         await setDoc(doc(db, 'config', 'mitecoErrores'), { lista });
     }
-    window.mitecoErrEnviar = async function(cod) {
+    // 21/12/2026 (Patry): al pulsar ENVIAR se abre una ventanita con PARA y ASUNTO editables y
+    // el botón que abre el Mail con el PDF adjunto (menú Compartir). El iPhone no deja que una
+    // web rellene esas casillas del Mail cuando lleva adjunto: van en las 2 primeras líneas del texto.
+    window.mitecoErrEnviar = function(cod) {
         const e = (window._mitecoErrores || []).find(x => x.cod === cod);
         if (!e) return;
-        const { asunto, cuerpo } = mitecoCorreoTexto([e]);
+        const { asunto } = mitecoCorreoTexto([e]);
+        const esc = t => String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        const inp = 'width:100%;box-sizing:border-box;background:var(--tarjeta2);border:1px solid var(--borde);border-radius:8px;color:var(--texto);padding:9px 10px;font-size:0.85rem;font-family:inherit;';
+        saraPanel('✉️ CORREO A MITECO', `
+            <div style="font-size:0.78rem;color:var(--texto2);text-align:center;margin-bottom:10px;">${esc(e.puesta || e.cod)}${e.chip ? ' · chip …' + String(e.chip).slice(-6) : ''} · ${esc(e.cod)}</div>
+            <label style="font-size:0.72rem;color:var(--texto2);">Para</label>
+            <input id="mer-para" type="email" value="${esc(MITECO_EMAIL_CRIADORES)}" style="${inp}margin:3px 0 10px;">
+            <label style="font-size:0.72rem;color:var(--texto2);">Asunto</label>
+            <textarea id="mer-asunto" rows="3" style="${inp}margin:3px 0 10px;resize:vertical;">${esc(asunto)}</textarea>
+            <div style="font-size:0.72rem;color:var(--texto2);line-height:1.45;text-align:center;margin-bottom:12px;">Se abre el Mail con el PDF del certificado adjunto y el texto ya escrito. El iPhone no deja rellenar las casillas Para y Asunto cuando hay adjunto: van en las <b>dos primeras líneas</b> del texto para copiarlas.</div>
+            <button class="mer-b" style="width:100%;padding:12px;font-size:0.9rem;" onclick="mitecoErrEnviarYa('${esc(cod)}')">📤 ABRIR MAIL CON EL PDF</button>`);
+    };
+    window.mitecoErrEnviarYa = async function(cod) {
+        const e = (window._mitecoErrores || []).find(x => x.cod === cod);
+        if (!e) return;
+        const { asunto: asuntoDef, cuerpo } = mitecoCorreoTexto([e]);
+        const para = ((document.getElementById('mer-para') || {}).value || '').trim();
+        const asunto = ((document.getElementById('mer-asunto') || {}).value || '').replace(/\s+/g, ' ').trim() || asuntoDef;
         const f = window._mitecoErrPdf[cod];
         const marcar = () => mitecoErrGuardarEnvio(cod, { fecha: new Date().toLocaleDateString('es-ES'), por: (usuarioActual && usuarioActual.nombre) || '' }).catch(err => alert('Error: ' + err.message));
+        const cabecera = `${para ? 'Para: ' + para + '\n' : ''}Asunto: ${asunto}\n\n`;
         if (f instanceof File && navigator.canShare && navigator.canShare({ files: [f] })) {
             try {
-                // El asunto va también en la 1ª línea por si el Mail no lo rellena solo
-                await navigator.share({ files: [f], title: asunto, text: `${asunto}\n\n${cuerpo}` });
+                await navigator.share({ files: [f], title: asunto, text: cabecera + cuerpo });
+                try { cerrarVisor(); } catch (x) {}
                 await marcar();
             } catch (err) { if (err && err.name !== 'AbortError') alert('No se ha podido abrir el menú Compartir: ' + err.message); }
             return;
         }
         if (f === 'cargando') return alert('⏳ Preparando el certificado… vuelve a pulsar en un momento.');
-        // Ordenador / navegador sin "Compartir archivos": descarga el PDF y abre el correo para adjuntarlo a mano
+        // Ordenador / navegador sin "Compartir archivos": descarga el PDF y abre el correo (con Para y Asunto) para adjuntarlo a mano
         if (f instanceof File) { const u = URL.createObjectURL(f); const l = document.createElement('a'); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
-        window.location.href = `mailto:?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+        window.location.href = `mailto:${encodeURIComponent(para).replace(/%40/g, '@')}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+        try { cerrarVisor(); } catch (x) {}
         setTimeout(() => { if (confirm('¿Has enviado el correo a MITECO (con el certificado adjunto)?')) marcar(); }, 1500);
     };
     window.mitecoErrMarcar = async function(cod) {
