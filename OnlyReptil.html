@@ -170,21 +170,13 @@
         .pyn2-ti .n { font-size: 0.72rem; font-weight: 700; color: var(--texto2); }
         .pyn2-ti.activa { background: var(--azul); border-color: var(--azul); }
         .pyn2-ti.activa .n { color: #0d1220; }
-        /* 21/12/2026: contador por especie (A pastillas / B mini tabla) */
+        /* 21/12/2026: contador por especie (pastillas; Patry eligió la A) */
         .pyn2-cnt { position: relative; margin: 8px 0 2px; padding-right: 0; }
-        .pyn2-cnt-modo { display: block; margin: 6px auto 0; background: var(--tarjeta2); border: 1px solid var(--borde); color: var(--texto2); border-radius: 999px; font-family: 'Rajdhani', sans-serif; font-size: 0.66rem; font-weight: 700; letter-spacing: 1px; padding: 3px 10px; cursor: pointer; }
         .pyn2-cnt-a { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
         .pyn2-cnt-a .pi { background: var(--tarjeta2); border: 1px solid var(--borde); border-radius: 999px; padding: 5px 11px; font-size: 0.78rem; color: var(--texto); }
         .pyn2-cnt-a .pi b { color: #fff; font-size: 0.92rem; margin-right: 2px; }
         .pyn2-cnt-a .pi small { color: var(--texto2); font-size: 0.68rem; }
         .pyn2-cnt-a .pi i { font-style: normal; color: #ffb547; font-weight: 700; }
-        .pyn2-cnt-b { background: var(--tarjeta2); border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; }
-        .pyn2-cnt-b table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
-        .pyn2-cnt-b th { font-size: 0.62rem; letter-spacing: 1px; color: var(--texto2); font-weight: 700; padding: 6px; text-align: center; border-bottom: 1px solid var(--borde); }
-        .pyn2-cnt-b td { padding: 6px; text-align: center; border-bottom: 1px solid var(--borde); color: var(--texto); }
-        .pyn2-cnt-b td:first-child, .pyn2-cnt-b th:first-child { text-align: left; padding-left: 12px; }
-        .pyn2-cnt-b tr:last-child td { border-bottom: none; }
-        .pyn2-cnt-b tr.t td { font-weight: 700; color: #fff; }
         .pyn2-tab-nombre { text-align: center; font-size: 0.76rem; font-weight: 700; letter-spacing: 2px; color: var(--azul); margin-top: 7px; }
         /* 30/09/2026: panel "Para presentar en SARA" de Inicio */
         .card-sara { margin-top: 16px; background: var(--tarjeta); border-radius: 12px; padding: 12px; border: 1px solid rgba(255,181,71,0.45); }
@@ -3825,15 +3817,8 @@
     }
 
     // ── 21/12/2026 (Patry): contador por especie debajo del nombre de la pestaña ──
-    // Dos diseños para probar (A = pastillas, B = mini tabla); el botón A⇄B cambia
-    // de uno a otro y se recuerda en este móvil (como un cambio de modo claro/oscuro).
-    window.pyn2ContadorModo = function() {
-        const m = localStorage.getItem('onlyreptil_contador_modo') === 'B' ? 'A' : 'B';
-        localStorage.setItem('onlyreptil_contador_modo', m);
-        renderPynNuevo();
-    };
+    // Patry eligió el diseño A (pastillas): ocupa menos. La mini tabla (B) se quitó.
     function pyn2Contador(filtro, filas) {
-        const modo = localStorage.getItem('onlyreptil_contador_modo') === 'B' ? 'B' : 'A';
         const enPlantel = new Set(parentalesData.filter(x => x.marca).map(x => limpiarNumChip(x.marca)));
         const anio = String(new Date().getFullYear());
         const esp = {}; // especie → { puestas, n, ceder, sinCert, sinCites }
@@ -3866,22 +3851,10 @@
         const lista = Object.entries(esp).filter(([, v]) => v.n || v.ceder || v.sinCert || v.sinCites).sort((a, b) => (b[1].n + b[1].ceder) - (a[1].n + a[1].ceder));
         if (!lista.length) return '';
         const que = { puesta: 'huevos', todas: `cedidas ${anio}` }[filtro] || 'crías';
-        const btn = `<button class="pyn2-cnt-modo" onclick="pyn2ContadorModo()" title="Cambiar diseño">${modo === 'A' ? 'A ⇄ B' : 'B ⇄ A'}</button>`;
-        let html;
-        if (modo === 'A') {
-            html = `<div class="pyn2-cnt-a">` + lista.map(([k, v]) => filtro === 'cesion'
-                ? `<span class="pi"><b>${fmtMiles(v.ceder, 0)}</b> ${k} por ceder${v.sinCert ? ` · <i>${fmtMiles(v.sinCert, 0)} sin cert.</i>` : ''}${v.sinCites ? ` · <i>${fmtMiles(v.sinCites, 0)} sin CITES</i>` : ''}</span>`
-                : `<span class="pi"><b>${fmtMiles(v.n, 0)}</b> ${k} <small>${que}</small></span>`).join('') + `</div>`;
-        } else {
-            const tot = lista.reduce((t, [, v]) => ({ puestas: t.puestas + v.puestas, n: t.n + v.n, ceder: t.ceder + v.ceder, sinCert: t.sinCert + v.sinCert, sinCites: t.sinCites + v.sinCites }), { puestas: 0, n: 0, ceder: 0, sinCert: 0, sinCites: 0 });
-            const nar = x => x ? `<span style="color:#ffb547">${fmtMiles(x, 0)}</span>` : '—';
-            const filasT = filtro === 'cesion'
-                ? lista.map(([k, v]) => `<tr><td>${k}</td><td>${fmtMiles(v.ceder, 0)}</td><td>${nar(v.sinCert)}</td><td>${nar(v.sinCites)}</td></tr>`).join('') + (lista.length > 1 ? `<tr class="t"><td>Total</td><td>${fmtMiles(tot.ceder, 0)}</td><td>${fmtMiles(tot.sinCert, 0)}</td><td>${fmtMiles(tot.sinCites, 0)}</td></tr>` : '')
-                : lista.map(([k, v]) => `<tr><td>${k}</td><td>${fmtMiles(v.puestas, 0)}</td><td>${fmtMiles(v.n, 0)}</td></tr>`).join('') + (lista.length > 1 ? `<tr class="t"><td>Total</td><td>${fmtMiles(tot.puestas, 0)}</td><td>${fmtMiles(tot.n, 0)}</td></tr>` : '');
-            const cab = filtro === 'cesion' ? '<th>ESPECIE</th><th>POR CEDER</th><th>SIN CERT.</th><th>SIN CITES</th>' : `<th>ESPECIE</th><th>PUESTAS</th><th>${que.toUpperCase()}</th>`;
-            html = `<div class="pyn2-cnt-b"><table><tr>${cab}</tr>${filasT}</table></div>`;
-        }
-        return `<div class="pyn2-cnt">${html}${btn}</div>`;
+        const html = `<div class="pyn2-cnt-a">` + lista.map(([k, v]) => filtro === 'cesion'
+            ? `<span class="pi"><b>${fmtMiles(v.ceder, 0)}</b> ${k} por ceder${v.sinCert ? ` · <i>${fmtMiles(v.sinCert, 0)} sin certificado</i>` : ''}${v.sinCites ? ` · <i>${fmtMiles(v.sinCites, 0)} sin CITES</i>` : ''}</span>`
+            : `<span class="pi"><b>${fmtMiles(v.n, 0)}</b> ${k} <small>${que}</small></span>`).join('') + `</div>`;
+        return `<div class="pyn2-cnt">${html}</div>`;
     }
 
     function renderPynNuevo() {
