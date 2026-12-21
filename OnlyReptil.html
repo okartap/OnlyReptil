@@ -4551,7 +4551,9 @@
                 const cod = (t.match(/\b(\d{3}[A-Z]{2}\d{6})\b/) || [])[1];
                 if (!cod) continue; // página sin certificado
                 const tras = t.slice(t.indexOf(cod) + cod.length);
-                const chip = (tras.match(/\b(\d{15})\b/) || [])[1] || '';
+                // 21/12/2026: MITECO a veces escribe la marca como "MICROCHIP Nº: 900.263.006.349.917" (con puntos)
+                let chip = (tras.match(/\b(\d{15})\b/) || [])[1] || '';
+                if (!chip) { const m = tras.match(/\b(\d{3})\s?\.\s?(\d{3})\s?\.\s?(\d{3})\s?\.\s?(\d{3})\s?\.\s?(\d{3})\b/); if (m) chip = m.slice(1, 6).join(''); }
                 const marca = (tras.match(/CHIP\s+(\S+)/i) || [])[1] || '';
                 const fecha = (tras.match(/(\d{2}\/\d{2}\/\d{4})/) || [])[1] || '';
                 const especie = ((tras.match(/^\s*(.+?)\s+[DMH]\s+CHIP/i) || [])[1] || '').trim();
@@ -4662,8 +4664,8 @@
                 }
                 if (!x.yaRecibida) await pyn2MarcarPapeles(x.p.id);
             }
+            await mitecoErroresLimpiar(r);
             if (r.errores.length) { prog('⏳ Guardando los certificados con error…'); await mitecoErroresGuardar(r); }
-            await mitecoErroresLimpiar();
             registrarAuditoria('nuevo', 'miteco', `Papeles de MITECO subidos: ${lista.length} certificado(s) CITES · ${Object.values(r.puestas).map(x => x.p.idPuesta || x.p.detalle).join(', ')}${r.errores.length ? ' · ' + r.errores.length + ' con error de MITECO' : ''}`);
             window._mitecoPapeles = null;
             saraPanel('📥 PAPELES DE MITECO', `<div style="text-align:center;padding:16px 0;font-size:0.9rem;line-height:1.6;">✅ <b>${lista.length}</b> códigos CITES guardados y papeles marcados.<br>Ya salen en los documentos de cesión.${r.errores.length ? `<br><span style="color:var(--rojo);">❌ ${r.errores.length} certificado(s) con error: hay que reclamarlos a MITECO.</span>` : ''}</div>${mitecoBotonCorreo(r)}`);
@@ -4710,12 +4712,16 @@
         await setDoc(doc(db, 'config', 'mitecoErrores'), { lista });
     }
     // Quita los avisos cuyo chip ya tiene su código CITES (certificado corregido recibido)
-    async function mitecoErroresLimpiar() {
+    // 21/12/2026: también se quitan los avisos cuyo CÓDIGO llega ahora con un chip válido (r = subida actual)
+    async function mitecoErroresLimpiar(r) {
         const lista = window._mitecoErrores || [];
-        const quedan = lista.filter(e => !mitecoErrResuelto(e));
+        const bien = new Set(((r && r.certs) || []).filter(c => c.chip).map(c => c.cod));
+        const resuelto = e => mitecoErrResuelto(e) || bien.has(e.cod);
+        const quedan = lista.filter(e => !resuelto(e));
         if (quedan.length === lista.length) return;
-        for (const e of lista.filter(mitecoErrResuelto)) { try { if (e.pdfRef) await borrarArchivoFS(e.pdfRef); } catch (x) {} }
+        for (const e of lista.filter(resuelto)) { try { if (e.pdfRef) await borrarArchivoFS(e.pdfRef); } catch (x) {} }
         await setDoc(doc(db, 'config', 'mitecoErrores'), { lista: quedan });
+        window._mitecoErrores = quedan; // para que la siguiente escritura parta ya de la lista limpia
     }
     window.mitecoErroresLimpiar = mitecoErroresLimpiar;
     function renderMitecoErrores() {
