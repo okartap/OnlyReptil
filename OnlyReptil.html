@@ -2525,11 +2525,9 @@
         parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         return parts[1] !== undefined ? parts[0] + ',' + parts[1] : parts[0];
     }
-    function fmt(n){
-        const parts = n.toFixed(2).split('.');
-        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-        return parts[0] + ',' + parts[1] + '€';
-    }
+    // 22/12/2026: si un importe llegaba como texto, vacío o nulo, n.toFixed fallaba y podía dejar
+    // sin pintar Caja/Informes. Ahora usa fmtMiles (convierte a número; vacío = 0). Mismo formato: 1.234,50€
+    function fmt(n){ return fmtMiles(n, 2) + '€'; }
 
     function actualizarUI(){
         // Neto en bolsillo de cada socio = ingresos cobrados - gastos pagados
@@ -2661,11 +2659,7 @@
     }
 
 
-    function fmtVal(n) {
-        const parts = n.toFixed(2).split('.');
-        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-        return parts[0] + ',' + parts[1] + '€';
-    }
+    function fmtVal(n) { return fmtMiles(n, 2) + '€'; } // 22/12/2026: igual que fmt (ver arriba)
 
     // ── MODAL SALDO ENTRE SOCIOS ──────────────────────────────────
     // ── INFORMES ─────────────────────────────────────────────────
