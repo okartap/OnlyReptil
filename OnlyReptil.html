@@ -204,6 +204,22 @@
         .card-sara .cs-r { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.76rem; padding: 6px 2px; border-bottom: 1px solid var(--borde); color: var(--texto); }
         .card-sara .cs-r:last-child { border-bottom: none; }
         .card-sara .cs-r .ok { color: var(--verde); font-weight: 700; cursor: pointer; white-space: nowrap; }
+        /* 22/12/2026: «Avisos de hoy» — línea en Inicio + lista que sube desde abajo */
+        .avh-linea { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; background: var(--tarjeta); border: 1px solid rgba(255,181,71,0.5); border-radius: 999px; padding: 9px 14px; font-weight: 800; font-size: 0.84rem; color: #ffb547; letter-spacing: 0.5px; cursor: pointer; }
+        .avh-linea span { color: var(--texto2); font-weight: 700; font-size: 0.75rem; }
+        .avh-linea:active { opacity: 0.75; }
+        #avh-fondo { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 9000; display: none; }
+        #avh-hoja { position: fixed; left: 0; right: 0; bottom: 0; max-height: 78vh; overflow-y: auto; background: #1f2636; border: 1px solid #33405a; border-radius: 18px 18px 0 0; padding: 8px 14px calc(16px + env(safe-area-inset-bottom)); z-index: 9001; transform: translateY(105%); transition: transform 0.25s; }
+        #avh-hoja.ver { transform: translateY(0); }
+        #avh-hoja .asa { width: 42px; height: 5px; border-radius: 3px; background: #4a5670; margin: 2px auto 8px; }
+        #avh-hoja .tt { position: relative; text-align: center; font-weight: 800; font-size: 0.82rem; letter-spacing: 1.5px; color: #ffb547; margin-bottom: 6px; }
+        #avh-hoja .tt b { position: absolute; right: 0; top: -2px; color: var(--texto2); font-size: 1.05rem; cursor: pointer; padding: 0 4px; }
+        #avh-hoja .it { display: flex; gap: 8px; align-items: center; border-top: 1px solid #33405a; padding: 10px 2px; font-size: 0.86rem; line-height: 1.3; color: var(--texto); cursor: pointer; }
+        #avh-hoja .it .tx { flex: 1; }
+        #avh-hoja .it em { font-style: normal; color: var(--azul); font-size: 1.1rem; }
+        #avh-hoja .it.ok { cursor: default; }
+        #avh-hoja .it.ok .tx { text-decoration: line-through; color: var(--texto2); }
+        #avh-hoja .it.ok em { color: var(--verde); font-size: 0.9rem; }
         /* 22/12/2026: mensaje informativo que se va solo (toast) */
         #or-toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); max-width: 86vw; width: max-content; background: #11151d; border: 1px solid rgba(90,156,104,0.6); color: #e8eef7; border-radius: 14px; padding: 10px 16px; font-size: 0.88rem; font-weight: 700; line-height: 1.35; text-align: center; white-space: pre-line; box-shadow: 0 6px 22px rgba(0,0,0,0.5); z-index: 100000; opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s; }
         #or-toast.ver { opacity: 1; transform: translate(-50%, 0); }
@@ -505,13 +521,13 @@
             <div class="fila-gestion" onclick="irA('pantalla-cesion')"><span class="ico" style="color:var(--verde);">📄</span><span class="txt">Cesión</span></div>
             <div class="fila-gestion" onclick="irA('pantalla-auditoria')"><span class="ico" style="color:var(--texto2);">📋</span><span class="txt">Historial</span></div>
             <!-- 14/11/2026: quitado el botón ✍️ Firma (la firma ya está guardada). Para cambiarla: abrirFirma() -->
-            <!-- 17/12/2026: avisos en el móvil (Patry) -->
-            <div class="fila-gestion fila-avisos" id="avi-boton" onclick="aviActivar()"><span class="ico" id="avi-boton-ico">🔔</span><span class="txt" id="avi-boton-txt">Activar avisos en este móvil</span></div>
         </div>
 
         <!-- 30/09/2026: PARA PRESENTAR EN SARA — panel sencillo para Martín (y Patry) con los
              archivos de cada puesta lista para presentar. Solo aparece si hay algo pendiente. -->
         <div id="card-sara" class="card-sara" style="display:none;"></div>
+        <!-- 22/12/2026 (Patry): línea «🔔 N avisos de hoy» (abre la lista desde abajo) -->
+        <div id="card-avisos-hoy" style="display:none;"></div>
         <input type="file" id="sara-bloque-input" accept="application/pdf" multiple style="display:none;" onchange="saraBloqueLeer(this)">
         <!-- 02/12/2026: certificados de MITECO con error → correo de Martín con el PDF adjunto -->
         <div id="card-miteco-err" style="display:none;"></div>
@@ -522,6 +538,10 @@
         <div id="card-eclosiones" style="margin-top:16px;background:var(--tarjeta);border-radius:12px;padding:14px;border:1px solid var(--borde);text-align:center;display:none;">
             <div style="font-size:0.68rem;letter-spacing:1.5px;color:var(--azul);font-weight:700;margin-bottom:8px;text-transform:uppercase;">🌡️ Próximas eclosiones</div>
             <div id="lista-eclosiones"></div>
+        </div>
+        <!-- 22/12/2026 (Patry): el botón de avisos baja al final de Inicio -->
+        <div class="lista-gestion" style="margin-top:14px;">
+            <div class="fila-gestion fila-avisos" id="avi-boton" onclick="aviActivar()"><span class="ico" id="avi-boton-ico">🔔</span><span class="txt" id="avi-boton-txt">Activar avisos en este móvil</span></div>
         </div>
     </div>
 
@@ -4889,12 +4909,14 @@
     if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker:', err)); }); }
     async function aviLeer() {
         try {
-            const [a, b, c] = await Promise.all([getDoc(doc(db, 'config', 'pushSubs')), getDoc(doc(db, 'config', 'avisosEstado')), getDoc(doc(db, 'config', 'avisosProg'))]);
+            const [a, b, c, d] = await Promise.all([getDoc(doc(db, 'config', 'pushSubs')), getDoc(doc(db, 'config', 'avisosEstado')), getDoc(doc(db, 'config', 'avisosProg')), getDoc(doc(db, 'config', 'avisosHoy'))]);
+            window._aviHoy = d.exists() ? d.data() : null; // 22/12/2026: lista del aviso diario
             window._aviSubs = a.exists() ? (a.data().subs || {}) : {};
             window._aviEstado = b.exists() ? b.data() : null;
             window._aviProg = c.exists() ? c.data() : {};
             window._aviLeido = true;
             aviDatos('prog');
+            try { aviHoyPintar(); } catch (e) {}
         } catch (e) { console.warn('Avisos:', e.message); }
         aviPintar();
         // Al abrir: si el permiso sigue dado, se comprueba que la suscripción siga viva (en iPhone a veces se pierde)
@@ -4981,7 +5003,7 @@
     function aviDatos(k) {
         window._aviCarg[k] = true;
         clearTimeout(_aviT);
-        _aviT = setTimeout(() => { try { aviProgramar(); } catch (e) { console.warn('Avisos (programar):', e); } try { aviNavPendiente(); } catch (e) {} }, 6000);
+        _aviT = setTimeout(() => { try { aviProgramar(); } catch (e) { console.warn('Avisos (programar):', e); } try { aviHoyPintar(); } catch (e) {} try { aviNavPendiente(); } catch (e) {} }, 6000);
     }
     function aviISO(f) {
         if (!f) return '';
@@ -5076,16 +5098,7 @@
                 const nPend = est.citesInfo.chips.filter(({ nacId, chip }) => { const x = citesEstadoData[nacId + '_' + chip]; return !(x && x.estado === 'certificado_recibido'); }).length;
                 if (fpap && nPend) aviFechas(fpap, 'pauta', desde, hasta).forEach(f => add(`a10_${p.id}_${f}`, f, `📜 ${ids}: ${aviPlural(nPend, 'cría', 'crías')} esperando el certificado CITES`, navP));
             }
-            // 11 · Lista para cesión (una vez, el día siguiente a tener papeles y CITES)
-            if (est.completa) {
-                const chipsP = [...new Set(est.todosNacs.flatMap(n => n.chipsAsignados || []).map(String))]
-                    .map(c => chipsData.find(x => x.numero === c) || { numero: c })
-                    .filter(c => !c.bajaMuerte && !c.cedido && !enPlantel.has(c.numero));
-                const nPend = chipsP.filter(c => c.citesPendienteMiteco).length, nCeder = chipsP.length - nPend;
-                let fl = aviMax(nacsAct.map(n => n.fechaPapelesMiteco));
-                if (est.citesInfo.aplica) fl = aviMax([fl].concat(est.citesInfo.chips.map(({ nacId, chip }) => (citesEstadoData[nacId + '_' + chip] || {}).updatedAt)));
-                if (fl && chipsP.length) aviFechas(aviSuma(fl, 1), 'una', desde, hasta).forEach(f => add(`a11_${p.id}`, f, `✅ ${ids} ya está lista para cesión: ${aviPlural(nCeder, 'cría', 'crías')} por ceder${nPend ? ` · ${nPend} sin certificado` : ''}`, { p: 'pantalla', id: 'pantalla-cesion' }));
-            }
+            // 11 · (Lista para cesión) — QUITADO 22/12/2026 por Patry: se sabe al recibir los papeles.
         });
         // 7 · Un solo aviso con todas las puestas para presentar en SARA (cada semana)
         if (saraPend.length) {
@@ -5125,7 +5138,7 @@
         let ultLuz = ''; try { const u = luzUltima(); ultLuz = u ? aviISO(u.fecha) : ''; } catch (e) {}
         const y = parseInt(hoy.slice(0, 4), 10);
         [`${y}-06-01`, `${y}-12-01`, `${y + 1}-06-01`].forEach(f => {
-            if (ultLuz && ultLuz <= f && aviDif(ultLuz, f) <= 25) return;
+            if (ultLuz && ultLuz >= aviSuma(f, -25)) return; // apuntada en los 25 días antes (o ya después): no hace falta
             aviFechas(f, 'una', desde, hasta).forEach(x => add(`a13_${x}`, x, '⚡ Toca apuntar la lectura de la luz', { p: 'pantalla', id: 'pantalla-electricidad' }));
         });
         items.sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : (a.id < b.id ? -1 : 1));
@@ -5143,9 +5156,64 @@
         await _fsSetDoc(doc(db, 'config', 'avisosProg'), nuevo);
         window._aviProg = nuevo;
     }
+    // ── 22/12/2026 (Patry): «Avisos de hoy». La tarea de las 7:00 manda UN aviso con todo y deja la
+    // lista en config/avisosHoy. En Inicio, debajo de «Para presentar en SARA», una línea fina
+    // «🔔 N avisos de hoy · de M · ver ›»; al tocarla sube la lista desde abajo. Lo ya resuelto sale
+    // tachado (ya no está en la lista calculada ahora); sin nada pendiente, la línea no sale.
+    // Vale hasta el aviso del día siguiente.
+    function aviHoyEstado() {
+        const H = window._aviHoy;
+        if (!H || !H.fecha || !(H.items || []).length) return null;
+        if (aviDif(H.fecha, aviHoy()) > 1) return null; // de hace más de un día (no ha habido aviso nuevo)
+        let vivos = null;
+        if (AVI_NECESARIOS.every(k => window._aviCarg[k])) { try { vivos = new Set(aviCalcular().items.map(x => x.id)); } catch (e) {} }
+        const items = H.items.map(x => ({ ...x, ok: vivos ? !vivos.has(x.id) : false }));
+        return { items, pend: items.filter(x => !x.ok).length };
+    }
+    function aviHoyPintar() {
+        const card = document.getElementById('card-avisos-hoy');
+        if (!card) return;
+        const E = aviHoyEstado();
+        if (!usuarioActual || !E || !E.pend) { card.style.display = 'none'; card.innerHTML = ''; return; }
+        card.style.display = 'block';
+        card.innerHTML = `<div class="avh-linea" onclick="aviHoyAbrir()">🔔 ${E.pend} aviso${E.pend === 1 ? '' : 's'} de hoy <span>· de ${E.items.length} · ver ›</span></div>`;
+    }
+    window.aviHoyPintar = aviHoyPintar;
+    function aviHoyAbrir() {
+        const E = aviHoyEstado();
+        if (!E) return toast('No hay avisos de hoy.');
+        let fondo = document.getElementById('avh-fondo'), hoja = document.getElementById('avh-hoja');
+        if (!fondo) {
+            fondo = document.createElement('div'); fondo.id = 'avh-fondo'; fondo.onclick = aviHoyCerrar; document.body.appendChild(fondo);
+            hoja = document.createElement('div'); hoja.id = 'avh-hoja'; document.body.appendChild(hoja);
+            let y0 = null; // cerrar deslizando hacia abajo
+            hoja.addEventListener('touchstart', e => { y0 = hoja.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+            hoja.addEventListener('touchmove', e => { if (y0 !== null && e.touches[0].clientY - y0 > 70) { y0 = null; aviHoyCerrar(); } }, { passive: true });
+        }
+        const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        window._avhItems = E.items;
+        hoja.innerHTML = `<div class="asa"></div><div class="tt">🔔 AVISOS DE HOY · ${E.pend} de ${E.items.length}<b onclick="aviHoyCerrar()">✕</b></div>` +
+            E.items.map((x, i) => `<div class="it${x.ok ? ' ok' : ''}"${x.ok ? '' : ` onclick="aviHoyIr(${i})"`}><span class="tx">${esc(x.body)}</span><em>${x.ok ? '✓' : '›'}</em></div>`).join('');
+        fondo.style.display = 'block';
+        requestAnimationFrame(() => hoja.classList.add('ver'));
+    }
+    window.aviHoyAbrir = aviHoyAbrir;
+    function aviHoyCerrar() {
+        const fondo = document.getElementById('avh-fondo'), hoja = document.getElementById('avh-hoja');
+        if (hoja) hoja.classList.remove('ver');
+        if (fondo) setTimeout(() => { fondo.style.display = 'none'; }, 250);
+    }
+    window.aviHoyCerrar = aviHoyCerrar;
+    window.aviHoyIr = function(i) {
+        const x = (window._avhItems || [])[i];
+        aviHoyCerrar();
+        if (x && x.nav) setTimeout(() => aviIr(x.nav), 260);
+    };
+
     // ── Al tocar un aviso: abrir la pantalla donde se resuelve ──
     function aviIr(nav) {
         if (!nav || !usuarioActual) return;
+        if (nav.p === 'hoy') { irA('pantalla-inicio'); setTimeout(aviHoyAbrir, 300); return; }
         if (nav.p === 'puesta') { window._pyn2ScrollAPuestaId = nav.id; irA('pantalla-pyn2'); return; }
         if (nav.p === 'fase') { irA('pantalla-pyn2'); window.setPyn2Filtro(nav.f); return; }
         if (nav.p === 'pantalla') { irA(nav.id); return; }

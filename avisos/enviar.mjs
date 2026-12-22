@@ -35,7 +35,6 @@ const subs = (subsDoc.exists && subsDoc.data().subs) || {};
 const lista = Object.entries(subs).map(([id, s]) => ({ ...s, _id: id }))
   .filter(s => s.endpoint && s.vapidPub && s.vapidPriv && !s.deleted && !(s.caducado && !(s.updatedAt > s.caducado)));
 console.log('Aparatos suscritos: ' + lista.length);
-if (!lista.length) { await guardarEstado(); process.exit(0); }
 
 let mensajes = [], enviados = {};
 const refEnv = cfg('avisosEnviados');
@@ -46,12 +45,26 @@ if (modo === 'prueba') {
   const prog = progDoc.exists ? progDoc.data() : {};
   const e = await refEnv.get(); enviados = (e.exists && e.data().ids) || {};
   const desde = sumaDias(hoy, -3); // si un día GitHub no se ejecutó, se recuperan los de los 3 días anteriores
-  mensajes = (prog.items || []).filter(x => x && x.id && x.fecha && x.fecha <= hoy && x.fecha >= desde && !enviados[x.id]).slice(0, 15).map(x => ({
-    id: x.id, title: x.title || 'OnlyReptil', body: x.body || '', tag: x.id, nav: x.nav || null,
-    url: './OnlyReptil.html' + (x.nav ? '?av=' + encodeURIComponent(JSON.stringify(x.nav)) : '')
-  }));
-  console.log('Avisos para hoy: ' + mensajes.length + (prog.gen ? ' · lista calculada hace ' + Math.floor((Date.now() - Date.parse(prog.gen)) / 86400000) + ' día(s)' : ' · sin lista'));
+  const items = (prog.items || []).filter(x => x && x.id && x.fecha && x.fecha <= hoy && x.fecha >= desde && !enviados[x.id]).slice(0, 40);
+  console.log('Avisos para hoy: ' + items.length + (prog.gen ? ' · lista calculada hace ' + Math.floor((Date.now() - Date.parse(prog.gen)) / 86400000) + ' día(s)' : ' · sin lista'));
+  // 22/12/2026 (Patry): UN SOLO aviso al día con todos los asuntos (una línea cada uno). Al tocarlo,
+  // la app abre la lista "Avisos de hoy" (config/avisosHoy), desde donde se va a cada pantalla.
+  if (items.length) {
+    const nav = { p: 'hoy' };
+    mensajes = [{ ids: items.map(x => x.id), title: `OnlyReptil · ${items.length} aviso${items.length === 1 ? '' : 's'} hoy`,
+      body: items.map(x => '• ' + (x.body || '')).join('\n'), tag: 'resumen-' + hoy, nav,
+      url: './OnlyReptil.html?av=' + encodeURIComponent(JSON.stringify(nav)) }];
+    // Lista del día para la app (si se ejecuta dos veces el mismo día, se suma a la de hoy)
+    const hd = await cfg('avisosHoy').get();
+    const previa = hd.exists && hd.data().fecha === hoy ? (hd.data().items || []) : [];
+    const ya = new Set(previa.map(x => x.id));
+    await cfg('avisosHoy').set({ fecha: hoy, items: previa.concat(items.filter(x => !ya.has(x.id)).map(x => ({ id: x.id, fecha: x.fecha, body: x.body || '', nav: x.nav || null }))), creado: new Date().toISOString() });
+  } else {
+    const hd = await cfg('avisosHoy').get();
+    if (!(hd.exists && hd.data().fecha === hoy)) await cfg('avisosHoy').set({ fecha: hoy, items: [], creado: new Date().toISOString() });
+  }
 }
+if (!lista.length) { await guardarEstado(); process.exit(0); }
 
 let ok = 0, fallos = 0; const okIds = new Set();
 for (const s of lista) {
@@ -62,7 +75,7 @@ for (const s of lista) {
         JSON.stringify({ title: m.title, body: m.body, tag: m.tag, url: m.url, nav: m.nav }),
         { TTL: 12 * 3600, urgency: 'normal', vapidDetails: { subject: 'https://okartap.github.io/onlyreptil/', publicKey: s.vapidPub, privateKey: s.vapidPriv } }
       );
-      ok++; if (m.id) okIds.add(m.id);
+      ok++; (m.ids || []).forEach(id => okIds.add(id));
     } catch (e) {
       fallos++;
       console.log('Fallo al enviar → ' + (e.statusCode || 'error'));
