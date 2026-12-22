@@ -1552,6 +1552,11 @@
     // 22/12/2026 (Patry, opción aprobada con boceto): los mensajes INFORMATIVOS cortos ya no paran
     // la app con la ventanita del iPhone: salen abajo, oscuros y centrados, unos segundos y se van
     // solos. Los ERRORES y las PREGUNTAS siguen con su ventanita (alert / confirm), como antes.
+    // 22/12/2026 (revisión técnica): textos escritos a mano (clientes, especies, parentales, detalles)
+    // se "escapan" al pintarlos, para que un apóstrofo (D'Angelo) o un < no rompa un botón ni la pantalla.
+    function escH(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    // Para meter un texto entre comillas simples dentro de onclick="…('texto')"
+    function jsq(t) { return String(t == null ? '' : t).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
     function toast(msg, ms) {
         msg = String(msg == null ? '' : msg);
         let t = document.getElementById('or-toast');
@@ -1802,7 +1807,7 @@
         clientes=[]; snap.forEach(d=>clientes.push({id:d.id,...d.data()}));
         renderClientes(); cargarSelectClientes();
     });
-    function cargarSelectClientes(){ const sel=document.getElementById('i-cliente'); if(!sel) return; sel.innerHTML=clientes.length===0?'<option value="">— Sin clientes —</option>':clientes.map(c=>`<option value="${c.nombre}">${c.nombre}</option>`).join(''); }
+    function cargarSelectClientes(){ const sel=document.getElementById('i-cliente'); if(!sel) return; sel.innerHTML=clientes.length===0?'<option value="">— Sin clientes —</option>':clientes.map(c=>`<option value="${escH(c.nombre)}">${escH(c.nombre)}</option>`).join(''); }
     function renderClientes(){
         const lista = document.getElementById('lista-clientes');
         if (!lista) return;
@@ -1810,16 +1815,16 @@
         lista.innerHTML = clientes.map(c => `
             <div class="cliente-item" style="background:var(--tarjeta);border:1px solid var(--borde);border-radius:8px;padding:10px 12px;margin-bottom:8px;">
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;">
-                    <div style="font-weight:700;font-size:0.95rem;color:var(--texto);">${c.nombre}</div>
+                    <div style="font-weight:700;font-size:0.95rem;color:var(--texto);">${escH(c.nombre)}</div>
                     <div style="display:flex;gap:6px;">
                         <button onclick="editarCliente('${c.id}')" style="background:rgba(100,181,246,0.15);color:var(--azul);border:1px solid rgba(100,181,246,0.3);border-radius:6px;padding:4px 10px;font-size:0.72rem;font-weight:700;cursor:pointer;font-family:Rajdhani,sans-serif;">✏️ EDITAR</button>
                         <button onclick="borrarCliente('${c.id}')" style="background:rgba(239,83,80,0.1);color:var(--rojo);border:1px solid rgba(239,83,80,0.25);border-radius:6px;padding:4px 10px;font-size:0.72rem;font-weight:700;cursor:pointer;font-family:Rajdhani,sans-serif;">🗑️</button>
                     </div>
                 </div>
-                ${c.dni ? `<div style="font-size:0.78rem;color:var(--texto2);margin-top:3px;">DNI: ${c.dni}</div>` : ''}
-                ${c.direccion ? `<div style="font-size:0.78rem;color:var(--texto2);">📍 ${c.direccion}</div>` : ''}
-                ${c.nCriador ? `<div style="font-size:0.78rem;color:var(--texto2);">Nº Criador: ${c.nCriador}</div>` : ''}
-                ${c.nucleoZoologico ? `<div style="font-size:0.78rem;color:var(--texto2);">Núcleo: ${c.nucleoZoologico}</div>` : ''}
+                ${c.dni ? `<div style="font-size:0.78rem;color:var(--texto2);margin-top:3px;">DNI: ${escH(c.dni)}</div>` : ''}
+                ${c.direccion ? `<div style="font-size:0.78rem;color:var(--texto2);">📍 ${escH(c.direccion)}</div>` : ''}
+                ${c.nCriador ? `<div style="font-size:0.78rem;color:var(--texto2);">Nº Criador: ${escH(c.nCriador)}</div>` : ''}
+                ${c.nucleoZoologico ? `<div style="font-size:0.78rem;color:var(--texto2);">Núcleo: ${escH(c.nucleoZoologico)}</div>` : ''}
             </div>`).join('');
     }
     window.agregarCliente = async function() {
@@ -2094,7 +2099,7 @@
         if (!bar) return;
         bar.innerHTML = top3.map(e => `
             <div class="stock-item">
-                <div class="stock-nombre" style="color:${e.color};"><span class="stock-dot" style="background:${e.color};"></span>${e.nombre.toUpperCase()}</div>
+                <div class="stock-nombre" style="color:${e.color};"><span class="stock-dot" style="background:${e.color};"></span>${escH(e.nombre.toUpperCase())}</div>
                 <div class="stock-datos">
                     <div class="stock-dato"><span class="stock-icono">🥚</span><span class="stock-num" style="color:${e.color};">${e.huevos}</span></div>
                     <div class="stock-dato"><span class="stock-icono">🐢</span><span class="stock-num" style="color:${e.color};">${e.nacidos}</span></div>
@@ -2118,11 +2123,11 @@
                     <div class="especie-id">
                         <div class="especie-id-top">
                             <span class="especie-dot" style="background:${e.color};"></span>
-                            <span class="especie-nombre" style="color:${e.color};">${e.nombre}</span>
+                            <span class="especie-nombre" style="color:${e.color};">${escH(e.nombre)}</span>
                         </div>
                         <div class="especie-cientifico">${e.nombreCientifico || '— sin nombre científico —'}</div>
                     </div>
-                    <button class="btn-editar-especie" onclick="editarEspecieCompleta('${e.nombre}')">✏️</button>
+                    <button class="btn-editar-especie" onclick="editarEspecieCompleta('${jsq(e.nombre)}')">✏️</button>
                 </div>
                 <div class="especie-chips">
                     <div class="especie-chip"><div class="val">🥚 ${e.huevos}</div><div class="lbl">huevos</div></div>
@@ -2187,7 +2192,7 @@
                 : `<span style="color:var(--naranja);font-weight:700;">⏳ Faltan ${PUESTA_DIAS_MINIMOS - est.dias}</span>`;
             return `<div onclick="seleccionarParejaDesdeResumen('${p.id}')" style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--tarjeta2);border-radius:9px;padding:8px 10px;margin-bottom:6px;cursor:pointer;">
                 <div style="min-width:0;">
-                    <div style="font-weight:700;font-size:0.82rem;color:${color};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.nombre} <span style="color:var(--texto2);font-weight:400;font-size:0.7rem;">· ${p.especie}</span></div>
+                    <div style="font-weight:700;font-size:0.82rem;color:${color};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escH(p.nombre)} <span style="color:var(--texto2);font-weight:400;font-size:0.7rem;">· ${p.especie}</span></div>
                     <div style="font-size:0.7rem;color:var(--texto2);">${diasTxt} · ${huevosTxt}</div>
                 </div>
                 <div style="font-size:0.68rem;text-align:right;white-space:nowrap;">${badge}</div>
@@ -2227,7 +2232,7 @@
                 const sel = p.id === valorActual ? ' selected' : '';
                 const idEsp = p.idEspecimenHembra || p.idEspecimenMacho || '';
                 const idLabel = idEsp ? ` [${idEsp}]` : '';
-                return `<option value="${p.id}" data-nombre="${p.nombre}" data-especie="${p.especie}" data-color="${color}" data-dias="${p.diasIncubacion||90}"${sel}>${p.nombre}${idLabel} · ${p.especie}</option>`;
+                return `<option value="${p.id}" data-nombre="${escH(p.nombre)}" data-especie="${p.especie}" data-color="${color}" data-dias="${p.diasIncubacion||90}"${sel}>${p.nombre}${idLabel} · ${p.especie}</option>`;
             }).join('');
         if (valorActual) {
             selPareja.value = valorActual;
@@ -2867,7 +2872,7 @@
                         <span style="font-weight:700;color:var(--rojo);">${fmt(datos.total)}</span>
                     </div>
                     ${datos.movs.map(m => `<div style="font-size:0.75rem;color:var(--texto2);display:flex;justify-content:space-between;padding:2px 0;">
-                        <span>${m.fecha || '—'} · ${m.detalle}</span>
+                        <span>${m.fecha || '—'} · ${escH(m.detalle)}</span>
                         <span>${fmt(m.monto)}</span>
                     </div>`).join('')}
                 </div>`;
@@ -2910,7 +2915,7 @@
                     </div>
                     <div style="font-size:0.75rem;color:var(--texto2);margin-bottom:4px;">${datos.cant} animal${datos.cant!==1?'es':''} vendido${datos.cant!==1?'s':''}</div>
                     ${datos.movs.map(m => `<div style="font-size:0.75rem;color:var(--texto2);display:flex;justify-content:space-between;padding:2px 0;">
-                        <span>${m.fecha || '—'} · ${m.detalle || ''}</span>
+                        <span>${m.fecha || '—'} · ${escH(m.detalle || '')}</span>
                         <span>${fmt(m.monto)}</span>
                     </div>`).join('')}
                 </div>`;
@@ -3173,7 +3178,7 @@
         document.getElementById('l-'+t).classList.add('active');
         if (t === 'r') renderInformes();
     }
-    function renderCaja(){ const la=document.getElementById('l-a'),lg=document.getElementById('l-g'),li=document.getElementById('l-i'); if(!la) return; la.innerHTML=lg.innerHTML=li.innerHTML=""; if(historico.length===0){la.innerHTML='<p class="msg-vacio">Sin movimientos aún</p>';return;} historico.slice().sort((a,b)=>b.timestamp-a.timestamp).forEach(h=>{ const fechaIso=h.fechaIso||''; const esGasto=h.tipo==='gasto',color=esGasto?'var(--rojo)':'var(--verde)',signo=esGasto?'−':'+'; const html=`<div class="item-hist"><div class="item-main"><div class="item-detalle">${h.detalle}</div><div class="item-meta">${h.socio} · ${h.fecha}</div></div><div class="item-monto" style="color:${color}">${signo} ${fmt(h.monto)}</div><div class="item-acciones"><button class="btn-item btn-editar btn-ic" onclick="abrirEditar('${h.id}','${String(h.detalle||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;')}',${h.monto},'${h.socio}','${fechaIso}')">✏️</button><button class="btn-item btn-borrar btn-ic" onclick="eliminarRegistro('${h.id}')">🗑️</button></div></div>`; la.innerHTML+=html; if(esGasto) lg.innerHTML+=html; else li.innerHTML+=html; }); }
+    function renderCaja(){ const la=document.getElementById('l-a'),lg=document.getElementById('l-g'),li=document.getElementById('l-i'); if(!la) return; la.innerHTML=lg.innerHTML=li.innerHTML=""; if(historico.length===0){la.innerHTML='<p class="msg-vacio">Sin movimientos aún</p>';return;} historico.slice().sort((a,b)=>b.timestamp-a.timestamp).forEach(h=>{ const fechaIso=h.fechaIso||''; const esGasto=h.tipo==='gasto',color=esGasto?'var(--rojo)':'var(--verde)',signo=esGasto?'−':'+'; const html=`<div class="item-hist"><div class="item-main"><div class="item-detalle">${escH(h.detalle)}</div><div class="item-meta">${h.socio} · ${h.fecha}</div></div><div class="item-monto" style="color:${color}">${signo} ${fmt(h.monto)}</div><div class="item-acciones"><button class="btn-item btn-editar btn-ic" onclick="abrirEditar('${h.id}','${String(h.detalle||'').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;')}',${h.monto},'${h.socio}','${fechaIso}')">✏️</button><button class="btn-item btn-borrar btn-ic" onclick="eliminarRegistro('${h.id}')">🗑️</button></div></div>`; la.innerHTML+=html; if(esGasto) lg.innerHTML+=html; else li.innerHTML+=html; }); }
 
     window._pynFiltro = 'pendientes';
     window.setPynFiltro = function(f) {
@@ -3276,7 +3281,7 @@
                         <div class="item-acciones" style="margin-top:8px;">
                             <button class="btn-item btn-editar" onclick="abrirModalEditNacimiento('${n.id}')">✏️ EDITAR</button>
                             <button class="btn-item" style="background:rgba(100,181,246,0.12);color:var(--azul);border:1px solid rgba(100,181,246,0.3);" onclick="abrirModalPlantel('${n.id}')">🐢 PLANTEL</button>
-                            <button class="btn-item" style="background:rgba(239,83,80,0.12);color:var(--rojo);border:1px solid rgba(239,83,80,0.3);" onclick="abrirModalBajaCria('${n.id}', '${n.especie}')">🔻 BAJA</button>
+                            <button class="btn-item" style="background:rgba(239,83,80,0.12);color:var(--rojo);border:1px solid rgba(239,83,80,0.3);" onclick="abrirModalBajaCria('${n.id}', '${jsq(n.especie)}')">🔻 BAJA</button>
                             <button class="btn-item" style="background:rgba(76,175,80,0.12);color:var(--verde);border:1px solid rgba(76,175,80,0.3);" onclick="abrirModalCitesNacimiento('${n.id}')">💉 CITES</button>
                             <button class="btn-item btn-borrar" onclick="eliminarBio('${n.id}')">🗑️</button>
                         </div>
@@ -3318,7 +3323,7 @@
 
             const historialCerradas = puestasCerradas.length > 0
                 ? `<div style="margin-top:8px;">
-                    <div onclick="toggleHistorialCerradas('${key}')" style="cursor:pointer;font-size:0.7rem;color:var(--texto2);font-weight:700;letter-spacing:1px;padding:6px 0;border-top:1px solid var(--borde);display:flex;justify-content:space-between;align-items:center;">
+                    <div onclick="toggleHistorialCerradas('${jsq(key)}')" style="cursor:pointer;font-size:0.7rem;color:var(--texto2);font-weight:700;letter-spacing:1px;padding:6px 0;border-top:1px solid var(--borde);display:flex;justify-content:space-between;align-items:center;">
                         <span>🔒 PUESTAS CERRADAS (${puestasCerradas.length})</span>
                         <span id="flecha-cerradas-${key}">▶</span>
                     </div>
@@ -3329,9 +3334,9 @@
                 : '';
 
             return `<div class="pyn-pareja-bloque">
-                <div class="pyn-pareja-header" onclick="togglePareja('${key}')">
+                <div class="pyn-pareja-header" onclick="togglePareja('${jsq(key)}')">
                     <div>
-                        <div class="pyn-pareja-nombre" style="color:${grupo.color};">${grupo.nombre} · ${grupo.especie}${grupo.puestas[0] && grupo.puestas[0].idEspecimenHembra ? ` <span style="font-size:0.78rem;color:var(--texto2);font-weight:400;">♀ ${grupo.puestas[0].idEspecimenHembra}</span>` : ''}</div>
+                        <div class="pyn-pareja-nombre" style="color:${grupo.color};">${escH(grupo.nombre)} · ${escH(grupo.especie)}${grupo.puestas[0] && grupo.puestas[0].idEspecimenHembra ? ` <span style="font-size:0.78rem;color:var(--texto2);font-weight:400;">♀ ${grupo.puestas[0].idEspecimenHembra}</span>` : ''}</div>
                         <div class="pyn-pareja-resumen">🥚 ${totalHuevos} huevos · 🐢 ${totalNacidos} nacidos · ${grupo.puestas.length} puesta${grupo.puestas.length>1?'s':''}</div>
                     </div>
                     <span class="pyn-pareja-flecha" id="flecha-${key}">▼</span>
@@ -3708,7 +3713,7 @@
             <div style="display:flex;flex-wrap:wrap;gap:5px;">
                 <button class="btn-mini" onclick="abrirModalEditNacimiento('${n.id}')">✏️ EDITAR</button>
                 <button class="btn-mini" onclick="abrirModalPlantel('${n.id}')">🐢 PLANTEL</button>
-                <button class="btn-mini" onclick="abrirModalBajaCria('${n.id}', '${n.especie}')">🔻 BAJA</button>
+                <button class="btn-mini" onclick="abrirModalBajaCria('${n.id}', '${jsq(n.especie)}')">🔻 BAJA</button>
                 <button class="btn-mini" onclick="abrirModalCitesNacimiento('${n.id}')">💉 CITES</button>
                 <button class="btn-mini" onclick="abrirDocsNacimiento('${n.id}')">📎 DOCS</button>
                 <button class="btn-mini verde" onclick="abrirRegularizar('${n.id}')">✅ MARCAR CEDIDAS</button>
@@ -3759,7 +3764,7 @@
             <div class="pyn2-cab" onclick="pyn2ToggleCard('${p.id}')">
                 <div style="flex:1;min-width:0;">
                     <div class="pyn2-idp"><span class="pyn2-dot" style="background:${color};"></span>${idPuestaTxt}</div>
-                    <div class="pyn2-sub">${pareja.nombre} · ${p.fecha || '—'}${notifTxt}${dCert.num ? ` · <span style="color:var(--azul);">📜 ${dCert.num}</span>` : ''}${esperaTxt}${combo}</div>
+                    <div class="pyn2-sub">${escH(pareja.nombre)} · ${p.fecha || '—'}${notifTxt}${dCert.num ? ` · <span style="color:var(--azul);">📜 ${dCert.num}</span>` : ''}${esperaTxt}${combo}</div>
                 </div>
                 <div class="pyn2-cifras">
                     <div class="pyn2-cifra"><b>${huevos}🥚</b><span>huevos</span></div>
@@ -5980,7 +5985,7 @@
         if (machos.length === 0) {
             selMacho.innerHTML = '<option value="">— Sin machos de esta especie —</option>';
         } else {
-            selMacho.innerHTML = machos.map(m => `<option value="${m.id}">${m.nombre} · ${m.idEspecimen}</option>`).join('');
+            selMacho.innerHTML = machos.map(m => `<option value="${m.id}">${escH(m.nombre)} · ${escH(m.idEspecimen)}</option>`).join('');
         }
         // Nombre automático
         document.getElementById('pareja-nombre').value = siguienteNombrePareja(especie);
@@ -6420,7 +6425,7 @@
             const colorEsp = getColorEspecie(p.especie);
             return `<div class="parental-card ${esMacho ? '' : 'hembra'}">
                 <div class="parental-card-top">
-                    <div class="parental-nombre" style="color:${colorEsp};">${p.nombre}</div>
+                    <div class="parental-nombre" style="color:${colorEsp};">${escH(p.nombre)}</div>
                     <span class="parental-sexo-badge ${esMacho ? 'badge-macho' : 'badge-hembra'}">${p.sexo === 'Macho' ? '♂ MACHO' : '♀ HEMBRA'}</span>
                 </div>
                 <div class="parental-meta">
@@ -6431,8 +6436,8 @@
                 <div class="parental-acciones">
                     <button class="btn-edit-parental" onclick="editarParental('${p.id}')">✏️ EDITAR</button>
                     <button class="btn-del-parental"  onclick="borrarParental('${p.id}')">🗑️ ELIMINAR</button>
-                    <button class="btn-edit-parental" style="background:rgba(100,181,246,0.12);color:var(--azul);border-color:rgba(100,181,246,0.25);" onclick="abrirModalDocsParental('${p.id}', '${p.nombre}')">📎 DOCS</button>
-                    <button class="btn-del-parental" style="background:rgba(239,83,80,0.12);color:var(--rojo);border-color:rgba(239,83,80,0.25);" onclick="abrirModalBajaParental('${p.id}', '${p.nombre}', '${p.especie}', '${p.idEspecimen || ''}')">🔻 BAJA</button>
+                    <button class="btn-edit-parental" style="background:rgba(100,181,246,0.12);color:var(--azul);border-color:rgba(100,181,246,0.25);" onclick="abrirModalDocsParental('${p.id}', '${jsq(p.nombre)}')">📎 DOCS</button>
+                    <button class="btn-del-parental" style="background:rgba(239,83,80,0.12);color:var(--rojo);border-color:rgba(239,83,80,0.25);" onclick="abrirModalBajaParental('${p.id}', '${jsq(p.nombre)}', '${jsq(p.especie)}', '${p.idEspecimen || ''}')">🔻 BAJA</button>
                     ${!esMacho ? '<button class="btn-add-pareja" onclick="abrirModalPareja(\''+p.id+'\')">🔗 ＋ PAREJA</button>' : ''}
                     ${!esMacho ? generarBotonesPynPareja(p.id) : ''}
                 </div>
@@ -7261,7 +7266,7 @@
                     <span style="font-size:0.75rem;font-weight:700;color:${color};">${icono} ${a.accion.toUpperCase()} · ${a.modulo.toUpperCase()}</span>
                     <span style="font-size:0.68rem;color:var(--texto2);">${a.fecha} ${a.hora}</span>
                 </div>
-                <div style="font-size:0.82rem;margin-top:3px;">${a.detalle}</div>
+                <div style="font-size:0.82rem;margin-top:3px;">${escH(a.detalle)}</div>
                 <div style="font-size:0.68rem;color:var(--texto2);margin-top:2px;">👤 ${a.usuario}</div>
             </div>`;
         }).join('');
@@ -8585,7 +8590,7 @@
         if (parejas.length === 0) return '';
         return parejas.map(pareja =>
             `<button class="btn-add-pareja" style="background:rgba(255,112,67,0.12);color:var(--naranja);border-color:rgba(255,112,67,0.3);"
-                onclick="generarPDFPyN('${pareja.id}')">📋 PyN · ${pareja.nombre}</button>`
+                onclick="generarPDFPyN('${pareja.id}')">📋 PyN · ${escH(pareja.nombre)}</button>`
         ).join('');
     }
 
@@ -8925,7 +8930,7 @@
         const selC = document.getElementById('cesion-cliente-select');
         if (!selC) return;
         const val = selC.value;
-        selC.innerHTML = '<option value="">— Selecciona cliente —</option>' + clientes.map(c => `<option value="${c.id}">${c.nombre}${c.dni ? ' · ' + c.dni : ''}</option>`).join('');
+        selC.innerHTML = '<option value="">— Selecciona cliente —</option>' + clientes.map(c => `<option value="${c.id}">${escH(c.nombre)}${c.dni ? ' · ' + c.dni : ''}</option>`).join('');
         if (clientes.some(c => c.id === val)) selC.value = val;
         selC.onchange = cesionResumen;
     }
@@ -8975,7 +8980,7 @@
         disp = disp || chipsPendientesCeder();
         const cont = document.getElementById('cesion-esp-tabs');
         const especies = [...new Set(disp.map(x => x.especie))];
-        cont.innerHTML = especies.map(e => `<button class="cesion-esp ${e === window._cesionEspecie ? 'on' : ''}" onclick="cesionElegirEspecie('${e}')">${e.toUpperCase()} · ${disp.filter(x => x.especie === e).length}</button>`).join('');
+        cont.innerHTML = especies.map(e => `<button class="cesion-esp ${e === window._cesionEspecie ? 'on' : ''}" onclick="cesionElegirEspecie('${jsq(e)}')">${e.toUpperCase()} · ${disp.filter(x => x.especie === e).length}</button>`).join('');
         document.getElementById('cesion-sin-chips').style.display = especies.length ? 'none' : 'block';
         document.getElementById('cesion-chips-panel').style.display = especies.length ? 'block' : 'none';
     }
@@ -9231,7 +9236,7 @@
         lista.innerHTML = _cesionReprosDisponibles.map((p, i) => {
             return `<label style="display:flex;align-items:center;gap:5px;background:rgba(76,175,80,0.08);border:1px solid rgba(76,175,80,0.25);border-radius:6px;padding:5px 8px;cursor:pointer;font-size:0.75rem;font-family:Rajdhani,sans-serif;font-weight:600;">
                 <input type="checkbox" data-idx="${i}" onchange="cesionReproActualizarContador()" style="cursor:pointer;">
-                ${p.nombre} · ${p.especie} · ${p.sexo === 'Macho' ? '♂' : '♀'}
+                ${escH(p.nombre)} · ${escH(p.especie)} · ${p.sexo === 'Macho' ? '♂' : '♀'}
             </label>`;
         }).join('');
 
@@ -9484,7 +9489,7 @@
             header.style.cssText = 'background:var(--tarjeta);padding:11px 14px;display:flex;justify-content:space-between;align-items:center;';
             header.innerHTML = `
                 <div style="flex:1;">
-                    <div style="font-weight:700;font-size:0.88rem;color:var(--azul);">${grupo.nombre} · <span style="color:var(--texto2);font-weight:400;">${grupo.especie}</span>${grupo.idHembra ? ` <span style="font-size:0.75rem;color:var(--texto2);font-weight:400;">♀ ${grupo.idHembra}</span>` : ''}</div>
+                    <div style="font-weight:700;font-size:0.88rem;color:var(--azul);">${escH(grupo.nombre)} · <span style="color:var(--texto2);font-weight:400;">${grupo.especie}</span>${grupo.idHembra ? ` <span style="font-size:0.75rem;color:var(--texto2);font-weight:400;">♀ ${grupo.idHembra}</span>` : ''}</div>
                     <div style="font-size:0.75rem;color:var(--texto2);margin-top:3px;">
                         🥚 ${nPuestas} puesta${nPuestas!==1?'s':''} · <span style="color:var(--naranja);">${sinNac} sin nacimiento</span> · <span style="color:var(--verde);">${conNac} cerrada${conNac!==1?'s':''}</span>
                         ${nacsPareja.length > 0 ? ` · <span style="color:var(--naranja);">🐢 ${nacsPareja.length} exp. pendiente${nacsPareja.length!==1?'s':''}</span>` : ''}
@@ -9777,7 +9782,7 @@
             header.style.cssText = 'background:var(--tarjeta);padding:11px 14px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;';
             header.innerHTML = `
                 <div>
-                    <div style="font-weight:700;font-size:0.88rem;color:var(--naranja);">${grupo.nombre} · <span style="color:var(--texto2);font-weight:400;">${grupo.especie}</span>${grupo.idHembra ? ` <span style="font-size:0.75rem;color:var(--texto2);font-weight:400;">♀ ${grupo.idHembra}</span>` : ''}</div>
+                    <div style="font-weight:700;font-size:0.88rem;color:var(--naranja);">${escH(grupo.nombre)} · <span style="color:var(--texto2);font-weight:400;">${grupo.especie}</span>${grupo.idHembra ? ` <span style="font-size:0.75rem;color:var(--texto2);font-weight:400;">♀ ${grupo.idHembra}</span>` : ''}</div>
                     <div style="font-size:0.72rem;color:var(--texto2);margin-top:2px;">🐢 ${nTotal} nacimiento${nTotal!==1?'s':''} pendiente${nTotal!==1?'s':''}</div>
                 </div>
                 <span style="color:var(--texto2);font-size:0.8rem;" id="miteco-flecha-${key}">▼</span>`;
