@@ -204,6 +204,9 @@
         .card-sara .cs-r { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.76rem; padding: 6px 2px; border-bottom: 1px solid var(--borde); color: var(--texto); }
         .card-sara .cs-r:last-child { border-bottom: none; }
         .card-sara .cs-r .ok { color: var(--verde); font-weight: 700; cursor: pointer; white-space: nowrap; }
+        /* 22/12/2026: mensaje informativo que se va solo (toast) */
+        #or-toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px); max-width: 86vw; width: max-content; background: #11151d; border: 1px solid rgba(90,156,104,0.6); color: #e8eef7; border-radius: 14px; padding: 10px 16px; font-size: 0.88rem; font-weight: 700; line-height: 1.35; text-align: center; white-space: pre-line; box-shadow: 0 6px 22px rgba(0,0,0,0.5); z-index: 100000; opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s; }
+        #or-toast.ver { opacity: 1; transform: translate(-50%, 0); }
         /* 17/12/2026: botón de avisos en el móvil (Gestión) y vigilancia de los avisos */
         .fila-avisos { grid-column: 1 / -1; margin-top: 1px; }
         .fila-avisos.on .txt { color: var(--verde); }
@@ -1526,6 +1529,18 @@
      que se abre el diálogo de impresión (ver imprimirFormVet) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
+    // 22/12/2026 (Patry, opción aprobada con boceto): los mensajes INFORMATIVOS cortos ya no paran
+    // la app con la ventanita del iPhone: salen abajo, oscuros y centrados, unos segundos y se van
+    // solos. Los ERRORES y las PREGUNTAS siguen con su ventanita (alert / confirm), como antes.
+    function toast(msg, ms) {
+        msg = String(msg == null ? '' : msg);
+        let t = document.getElementById('or-toast');
+        if (!t) { t = document.createElement('div'); t.id = 'or-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+        t.textContent = msg;
+        t.classList.remove('ver'); void t.offsetWidth; t.classList.add('ver');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => t.classList.remove('ver'), ms || Math.max(2500, Math.min(6000, 1500 + msg.length * 45)));
+    }
     // Login real de Firebase (email+contraseña) para los dos usuarios. Ya no hay PIN.
     var USUARIOS_EMAIL = {
         'Patry':  'okartap@gmail.com',
@@ -2485,7 +2500,7 @@
                         await generarCesionDeVenta(refMov.id);
                     }
                 } else {
-                    alert(`✅ Venta guardada. El documento de cesión queda pendiente en CESIÓN (lo genera Patricio).`);
+                    toast(`✅ Venta guardada. El documento de cesión queda pendiente en CESIÓN (lo genera Patricio).`);
                 }
             }
         } catch (err) { alert("Error: " + err.message); setBotones(false); }
@@ -3126,7 +3141,7 @@
                 timestamp: ts + 1
             });
             cerrarModalSaldo();
-            alert(`✅ Saldo registrado: ${fmt(importe)}\n${b.deudor} → ${b.acreedor}`);
+            toast(`✅ Saldo registrado: ${fmt(importe)}\n${b.deudor} → ${b.acreedor}`);
         } catch(err) { alert('Error: ' + err.message); }
     }
     // ─────────────────────────────────────────────────────────────
@@ -4172,7 +4187,7 @@
             registrarAuditoria('edicion', 'bio', `Certificado veterinario${numCert ? ' ' + numCert : ''} · marcado ${fecha}${hoja ? ' · hoja firmada subida' : ''}${oficial ? ' · certificado oficial subido' : ''}`);
             document.getElementById('modal-pyn2-vet').classList.remove('active');
             const faltan = [!(hoja || prev.hoja) ? 'la hoja firmada' : '', !(oficial || prev.oficial) ? 'el certificado oficial' : ''].filter(Boolean);
-            if (window._pyn2VetConArchivo && faltan.length) alert(`✅ Guardado. Falta por subir ${faltan.join(' y ')} — puedes añadirlo desde la tarjeta.`);
+            if (window._pyn2VetConArchivo && faltan.length) toast(`✅ Guardado. Falta por subir ${faltan.join(' y ')} — puedes añadirlo desde la tarjeta.`);
         } catch(err) { alert(mensajeErrorSubida(err)); }
     };
 
@@ -4492,7 +4507,7 @@
             }
             document.getElementById('modal-subida-certs').classList.remove('active');
             window._bulk = null;
-            alert(`✅ Certificados guardados en ${conAlgo.length} puesta(s).`);
+            toast(`✅ Certificados guardados en ${conAlgo.length} puesta(s).`);
         } catch (err) { pr.textContent = '❌ Error: ' + err.message; alert(mensajeErrorSubida(err)); }
     };
 
@@ -4833,7 +4848,7 @@
             } catch (err) { if (err && err.name !== 'AbortError') alert('No se ha podido abrir el menú Compartir: ' + err.message); }
             return;
         }
-        if (f === 'cargando') return alert('⏳ Preparando el certificado… vuelve a pulsar en un momento.');
+        if (f === 'cargando') return toast('⏳ Preparando el certificado… vuelve a pulsar en un momento.');
         // Ordenador / navegador sin "Compartir archivos": descarga el PDF y abre el correo (con Para y Asunto) para adjuntarlo a mano
         if (f instanceof File) { const u = URL.createObjectURL(f); const l = document.createElement('a'); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
         window.location.href = `mailto:${encodeURIComponent(para).replace(/%40/g, '@')}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
@@ -4927,7 +4942,7 @@
             if (perm !== 'granted') return alert('No has dado permiso para los avisos. Puedes activarlo en Ajustes del iPhone → Notificaciones → OnlyReptil.');
             await aviSuscribir();
             aviPintar();
-            alert('✅ Avisos activados en este móvil.');
+            toast('✅ Avisos activados en este móvil.');
         } catch (e) { alert('No se pudieron activar los avisos: ' + (e && e.message ? e.message : e)); }
     };
     function aviPintar() {
@@ -5689,7 +5704,7 @@
             registrarAuditoria('edicion', 'miteco', `Justificante red SARA ${numReg || ''} · presentado ${fecha} · ${puestas.map(q => q.idPuesta || q.detalle).join(', ')}`);
             document.getElementById('modal-sara').classList.remove('active');
             window._sara = null;
-            alert(`✅ Justificante guardado${puestas.length > 1 ? ` en ${puestas.length} puestas` : ''}. El contador de espera de MITECO empieza el ${fecha}.`);
+            toast(`✅ Justificante guardado${puestas.length > 1 ? ` en ${puestas.length} puestas` : ''}. El contador de espera de MITECO empieza el ${fecha}.`);
             renderPanelSara();
         } catch (err) { pr.style.display = 'none'; alert(mensajeErrorSubida(err)); }
     };
@@ -5749,7 +5764,7 @@
         try {
             for (const b of bioPrueba) { await deleteDoc(doc(db, 'bio', b.id)); }
             for (const p of parejasPrueba) { await deleteDoc(doc(db, 'parejas', p.id)); }
-            alert('✅ Datos de prueba borrados.');
+            toast('✅ Datos de prueba borrados.');
         } catch(err) { alert('Error: ' + err.message); }
     };
     // ─────────────────────────────────────────────────────────────
@@ -5941,7 +5956,7 @@
                 timestamp:      Date.now()
             });
             cerrarModalPareja();
-            alert('✅ Pareja ' + nombre + ' creada correctamente');
+            toast('✅ Pareja ' + nombre + ' creada correctamente');
         } catch(err) { alert('Error: ' + err.message); }
     }
     // ─────────────────────────────────────────────────────────────
@@ -7211,7 +7226,7 @@
         try {
             const snap = await getDocs(collection(db, 'auditoria'));
             for (const d of snap.docs) await deleteDoc(doc(db, 'auditoria', d.id));
-            alert('✅ Historial borrado.');
+            toast('✅ Historial borrado.');
         } catch(e) { alert('Error al borrar: ' + e.message); }
     }
 
@@ -8787,7 +8802,7 @@
             }
             registrarAuditoria('edicion', 'cesion', `Regularización: ${ids.length} ${nac.especie} marcadas como cedidas fuera de la app (${comprador})${descontar ? ' · descontadas del stock' : ''}`);
             document.getElementById('modal-regularizar').classList.remove('active');
-            alert(`✅ ${ids.length} cría(s) marcadas como cedidas.`);
+            toast(`✅ ${ids.length} cría(s) marcadas como cedidas.`);
         } catch (err) { alert('Error: ' + err.message); }
     };
 
@@ -9108,7 +9123,7 @@
             for (const id of (c.parentalIds || [])) await updateDoc(doc(db, 'parentales', id), { bajaMotivo: null, fechaBaja: null, compradorNombre: null, idCesion: null });
             await updateDoc(doc(db, 'cesiones', idCes), { estado: 'deshecha', fechaDeshecha: new Date().toLocaleDateString('es-ES'), deshechaPor: usuarioActual.nombre || '' });
             registrarAuditoria('borrado', 'cesion', `Cesión deshecha (${c.fecha}): ${c.cantidad} ${c.especie} · ${c.comprador || 'sin comprador'} · ${c.tipo === 'venta' ? fmtEur(c.importe) : 'regalo'}`);
-            alert('✅ Cesión deshecha.');
+            toast('✅ Cesión deshecha.');
             const pc = document.getElementById('pantalla-cesion'); if (pc && pc.style.display !== 'none') iniciarPantallaCesion();
         } catch (err) { alert('Error al deshacer: ' + err.message); }
     };
@@ -9227,7 +9242,7 @@
             for (const p of reprosACeder) {
                 if (!p.anyoNacimiento) {
                     const val = prompt(`Año de nacimiento de "${p.nombre}" (${p.especie}):`);
-                    if (val === null) { alert('Cesión cancelada.'); return false; }
+                    if (val === null) { toast('Cesión cancelada.'); return false; }
                     const n = parseInt(val, 10);
                     if (!val || val.length !== 4 || isNaN(n) || n > anyoActualNum) { alert(`Año no válido para "${p.nombre}": "${val}"`); return false; }
                     p.anyoNacimiento = val;
@@ -9235,7 +9250,7 @@
                 }
                 if (!p.cites) {
                     const val = prompt(`Nº de certificado CITES de "${p.nombre}" (${p.especie}):`);
-                    if (val === null) { alert('Cesión cancelada.'); return false; }
+                    if (val === null) { toast('Cesión cancelada.'); return false; }
                     p.cites = val.trim();
                     if (p.cites) await updateDoc(doc(db, 'parentales', p.id), { cites: p.cites });
                 }
@@ -9322,7 +9337,7 @@
             }
             document.getElementById('modal-cites-nacimiento').classList.remove('active');
             registrarAuditoria('edicion', 'chips', `CITES asignados a ${guardados} chips del nacimiento ${_citesNacimientoId}`);
-            alert(`✅ CITES guardados en ${guardados} chips.`);
+            toast(`✅ CITES guardados en ${guardados} chips.`);
         } catch(e) {
             alert('Error guardando CITES: ' + e.message);
         }
