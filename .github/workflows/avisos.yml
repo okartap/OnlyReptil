@@ -1,7 +1,7 @@
 # 17/12/2026 (Patry): avisos de OnlyReptil al móvil (copiado de GestInmo).
 # Aviso DIARIO a las 7:00 de España. GitHub trabaja en hora UTC, así que se lanza
-# a las 5:00 y a las 6:00 UTC y el programa solo envía en la ejecución que cae a
-# partir de las 7:00 españolas (vale en invierno y en verano).
+# a las 5:07, 6:07 y 6:37 UTC y el programa solo envía en la primera ejecución que cae
+# a partir de las 7:00 españolas (vale en invierno y en verano).
 # La PRUEBA se lanza al cambiar avisos/prueba.txt o a mano (Actions → Run workflow).
 # GitHub desactiva las tareas programadas si el repositorio pasa 60 días sin
 # cambios: el día 1 de cada mes el trabajo "mantener" apunta la fecha en
@@ -9,9 +9,13 @@
 name: Avisos OnlyReptil
 on:
   schedule:
-    - cron: '0 5 * * *'
-    - cron: '0 6 * * *'
-    - cron: '30 4 1 * *' # día 1 de cada mes: mantener viva la tarea (trabajo "mantener")
+    # 26/12/2026: GitHub retrasaba HORAS las tareas puestas en punto (llegaban ~12:55-14:00).
+    # Se usan minutos "raros" y tres intentos; el programa solo envía la primera vez que ya son
+    # las 7:00 en España y las siguientes no repiten (lo ya enviado queda apuntado).
+    - cron: '7 5 * * *'
+    - cron: '7 6 * * *'
+    - cron: '37 6 * * *'
+    - cron: '23 4 1 * *' # día 1 de cada mes: mantener viva la tarea (trabajo "mantener")
   workflow_dispatch:
     inputs:
       modo:
@@ -28,7 +32,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   mantener:
-    if: github.event.schedule == '30 4 1 * *'
+    if: github.event.schedule == '23 4 1 * *'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -43,7 +47,7 @@ jobs:
           git commit -m "Avisos: mantener activa la tarea diaria" || exit 0
           git push
   avisar:
-    if: github.event.schedule != '30 4 1 * *'
+    if: github.event.schedule != '23 4 1 * *'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
