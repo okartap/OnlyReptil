@@ -204,6 +204,14 @@
         .card-sara .cs-r { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.76rem; padding: 6px 2px; border-bottom: 1px solid var(--borde); color: var(--texto); }
         .card-sara .cs-r:last-child { border-bottom: none; }
         .card-sara .cs-r .ok { color: var(--verde); font-weight: 700; cursor: pointer; white-space: nowrap; }
+        /* 26/12/2026: documentos del criadero */
+        .docs-item { display: flex; align-items: center; gap: 10px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+        .docs-item .i { font-size: 1.4rem; }
+        .docs-item .t { flex: 1; min-width: 0; }
+        .docs-item .t b { display: block; font-size: 0.92rem; color: #fff; overflow-wrap: anywhere; }
+        .docs-item .t span { font-size: 0.74rem; color: var(--texto2); }
+        .docs-item .v { flex: 0 0 auto; border: 1px solid rgba(100,181,246,0.35); background: rgba(100,181,246,0.12); color: var(--azul); border-radius: 8px; padding: 7px 11px; font-weight: 700; font-size: 0.78rem; cursor: pointer; font-family: 'Rajdhani', sans-serif; }
+        .docs-add { border: 1px dashed var(--borde); border-radius: 12px; padding: 13px; text-align: center; color: var(--verde); font-weight: 700; margin-top: 6px; cursor: pointer; }
         /* 22/12/2026: «Avisos de hoy» — línea en Inicio + lista que sube desde abajo */
         .avh-linea { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; background: var(--tarjeta); border: 1px solid rgba(255,181,71,0.5); border-radius: 999px; padding: 9px 14px; font-weight: 800; font-size: 0.84rem; color: #ffb547; letter-spacing: 0.5px; cursor: pointer; }
         .avh-linea span { color: var(--texto2); font-weight: 700; font-size: 0.75rem; }
@@ -539,8 +547,12 @@
             <div style="font-size:0.68rem;letter-spacing:1.5px;color:var(--azul);font-weight:700;margin-bottom:8px;text-transform:uppercase;">🌡️ Próximas eclosiones</div>
             <div id="lista-eclosiones"></div>
         </div>
-        <!-- 22/12/2026 (Patry): el botón de avisos baja al final de Inicio -->
+        <!-- 26/12/2026 (Patry): documentos fijos del criadero (resolución del núcleo, etc.) -->
         <div class="lista-gestion" style="margin-top:14px;">
+            <div class="fila-gestion fila-avisos" onclick="irA('pantalla-docs')"><span class="ico">📁</span><span class="txt">Documentos del criadero</span></div>
+        </div>
+        <!-- 22/12/2026 (Patry): el botón de avisos baja al final de Inicio -->
+        <div class="lista-gestion" style="margin-top:8px;">
             <div class="fila-gestion fila-avisos" id="avi-boton" onclick="aviActivar()"><span class="ico" id="avi-boton-ico">🔔</span><span class="txt" id="avi-boton-txt">Activar avisos en este móvil</span></div>
         </div>
     </div>
@@ -913,6 +925,15 @@
     </div>
 
     <!-- MÓDULO CHIPS -->
+    <!-- 26/12/2026 (Patry): DOCUMENTOS DEL CRIADERO -->
+    <div id="pantalla-docs" class="seccion-app" style="border-top-color:var(--azul);">
+        <div class="titulo-centrado" style="color:var(--azul);"><span class="btn-volver-header" onclick="irA('pantalla-inicio')">←</span>📁 DOCUMENTOS DEL CRIADERO</div>
+        <div id="docs-lista"></div>
+        <div class="docs-add" onclick="document.getElementById('docs-input').click()">＋ AÑADIR DOCUMENTO (PDF o foto)</div>
+        <input type="file" id="docs-input" accept="application/pdf,.pdf,image/*" style="display:none;" onchange="docsAnadir(this)">
+        <div style="font-size:0.72rem;color:var(--texto2);text-align:center;margin-top:10px;line-height:1.45;">Mantén pulsado un documento para cambiarle el nombre o borrarlo (solo Patricio).</div>
+    </div>
+
     <div id="pantalla-chips" class="seccion-app" style="border-top-color:var(--azul);">
         <div class="titulo-centrado" style="color:var(--azul);"><span class="btn-volver-header" onclick="irA('pantalla-inicio')">←</span>💉 GESTIÓN DE MICROCHIPS</div>
 
@@ -1706,11 +1727,11 @@
     });
     let historico = [], histBio = [], clientes = [];
     let inventario = {};
-    const SECCIONES = ['pantalla-inicio','form-gasto','form-ingreso','form-puesta','pantalla-caja','pantalla-exito','pantalla-pyn','pantalla-pyn2','pantalla-clientes','pantalla-especies','pantalla-electricidad','pantalla-chips','pantalla-parentales','pantalla-auditoria','pantalla-miteco','pantalla-cesion'];
+    const SECCIONES = ['pantalla-docs','pantalla-inicio','form-gasto','form-ingreso','form-puesta','pantalla-caja','pantalla-exito','pantalla-pyn','pantalla-pyn2','pantalla-clientes','pantalla-especies','pantalla-electricidad','pantalla-chips','pantalla-parentales','pantalla-auditoria','pantalla-miteco','pantalla-cesion'];
 
     // Pantallas donde se oculta card-balance (el stock-bar ahora se rige por su propia
     // regla, 12/09/2026: solo se muestra en Inicio, a petición de Patry)
-    const SIN_BALANCE  = ['pantalla-pyn','pantalla-pyn2','pantalla-parentales','form-puesta','form-gasto','form-ingreso','pantalla-clientes','pantalla-especies','pantalla-electricidad','pantalla-chips','pantalla-exito','pantalla-auditoria','pantalla-miteco','pantalla-cesion'];
+    const SIN_BALANCE  = ['pantalla-docs','pantalla-pyn','pantalla-pyn2','pantalla-parentales','form-puesta','form-gasto','form-ingreso','pantalla-clientes','pantalla-especies','pantalla-electricidad','pantalla-chips','pantalla-exito','pantalla-auditoria','pantalla-miteco','pantalla-cesion'];
 
     window.irA = function(id) {
         SECCIONES.forEach(s => { const el = document.getElementById(s); if(el) el.style.display = 'none'; });
@@ -1726,6 +1747,7 @@
         if(cb) cb.style.display = SIN_BALANCE.includes(id)  ? 'none' : '';
         const t = document.getElementById(id);
         if(t) t.style.display = id === 'pantalla-inicio' ? 'block' : 'flex';
+        if(id === 'pantalla-docs') { try { docsPintar(); } catch (e) {} }
         if(id === 'form-ingreso') { cargarSelectClientes(); setFechaHoy('i-fecha'); window._ventaChipsSel = new Set(); renderVentaChips(); }
         if(id === 'form-gasto') { setFechaHoy('g-fecha'); const cat=document.getElementById('g-categoria'); if(cat) cat.value='Otros'; const otros=document.getElementById('grupo-gasto-otros'); if(otros) otros.style.display='block'; const conc=document.getElementById('g-concepto'); if(conc) conc.value=''; const gc=document.getElementById('grupo-gasto-compra'); if(gc) gc.style.display='none'; const gcc=document.getElementById('grupo-gasto-compra-cant'); if(gcc) gcc.style.display='none'; }
         if(id === 'pantalla-electricidad') { setFechaHoy('elec-fecha'); renderUltimaLectura(true); resetFormLuz(); }
@@ -5125,19 +5147,16 @@
                 if (fe) aviFechas(fe, 'pauta', desde, hasta).forEach(f => add(`a9b_${e.cod}_${f}`, f, `⏳ Hace ${aviDif(fe, f)} días que pedisteis a MITECO el certificado corregido de ${quien} y aún no ha llegado`, nav));
             }
         });
-        // 12 · Quedan pocos chips (al bajar de 50 y de 20; vuelve a avisar si se reponen y bajan otra vez)
+        // 12 · Quedan pocos chips — 26/12/2026 (Patry): aviso SEMANAL siempre que haya menos de 60 libres
+        //      (empieza el día siguiente a verse por debajo de 60; se para al reponer)
         if (chipsData.length) {
             const libres = chipsData.filter(c => !c.usado).length;
-            [50, 20].forEach(lim => {
-                const k = 'chips' + lim;
-                if (libres >= lim) { delete marcas[k]; return; }
-                if (!marcas[k]) marcas[k] = hoy;
-            });
-            [50, 20].forEach(lim => {
-                const m = marcas['chips' + lim];
-                if (!m || (lim === 50 && marcas.chips20 === m)) return; // si baja de golpe de 50 a menos de 20, solo el de 20
-                aviFechas(aviSuma(m, 1), 'una', desde, hasta).forEach(f => add(`a12_${lim}_${m}`, f, `🔖 Quedan ${aviPlural(libres, 'chip libre', 'chips libres')}`, { p: 'pantalla', id: 'pantalla-chips' }));
-            });
+            delete marcas.chips50; delete marcas.chips20; // marcas del sistema anterior (50 y 20)
+            if (libres >= 60) delete marcas.chips60;
+            else {
+                if (!marcas.chips60) marcas.chips60 = hoy;
+                aviFechas(aviSuma(marcas.chips60, 1), 'semana', desde, hasta).forEach(f => add(`a12_${marcas.chips60}_${f}`, f, `🔖 Quedan ${aviPlural(libres, 'chip libre', 'chips libres')}`, { p: 'pantalla', id: 'pantalla-chips' }));
+            }
         }
         // 13 · Lectura de la luz: 1 de junio y 1 de diciembre (no si se apuntó en los 25 días anteriores)
         let ultLuz = ''; try { const u = luzUltima(); ultLuz = u ? aviISO(u.fecha) : ''; } catch (e) {}
@@ -5161,6 +5180,81 @@
         await _fsSetDoc(doc(db, 'config', 'avisosProg'), nuevo);
         window._aviProg = nuevo;
     }
+    // ══════════════════════════════════════════════════════════════
+    // 26/12/2026 (Patry): DOCUMENTOS DEL CRIADERO — papeles fijos (resolución del núcleo zoológico,
+    // alta de criador…) para verlos cuando haga falta. config/documentos { lista: [{id, nombre, nota,
+    // ref (fs:), tipo, fecha, por}] }. Añadir: los dos. Cambiar nombre / borrar: solo Patricio.
+    // ══════════════════════════════════════════════════════════════
+    window._docsCriadero = [];
+    onSnapshot(doc(db, 'config', 'documentos'), snap => {
+        window._docsCriadero = snap.exists() ? (snap.data().lista || []) : [];
+        try { if (document.getElementById('pantalla-docs').style.display === 'flex') docsPintar(); } catch (e) {}
+    }, () => {});
+    function docsPintar() {
+        const cont = document.getElementById('docs-lista');
+        if (!cont) return;
+        const l = window._docsCriadero || [];
+        if (!l.length) { cont.innerHTML = '<p class="msg-vacio">Aún no hay documentos guardados.</p>'; return; }
+        cont.innerHTML = l.map(d => {
+            const ico = /n[uú]cleo|resoluci/i.test(d.nombre) ? '🏛️' : (/^image\//.test(d.tipo || '') ? '🖼️' : '📄');
+            const tipo = /^image\//.test(d.tipo || '') ? 'Foto' : 'PDF';
+            return `<div class="docs-item" data-id="${escH(d.id)}"><span class="i">${ico}</span><div class="t"><b>${escH(d.nombre)}</b><span>${d.nota ? escH(d.nota) + ' · ' : ''}${tipo}</span></div><button class="v" onclick="verArchivo('${jsq(d.ref)}')">👁 VER</button></div>`;
+        }).join('');
+        // Mantener pulsado (o clic derecho en ordenador) → cambiar nombre / borrar
+        cont.querySelectorAll('.docs-item').forEach(el => {
+            let t = null;
+            const id = el.getAttribute('data-id');
+            const ini = e => { if (e.target.closest('.v')) return; t = setTimeout(() => { t = null; docsMenu(id); }, 600); };
+            const fin = () => { if (t) { clearTimeout(t); t = null; } };
+            el.addEventListener('touchstart', ini, { passive: true }); el.addEventListener('touchend', fin); el.addEventListener('touchmove', fin, { passive: true });
+            el.addEventListener('contextmenu', e => { e.preventDefault(); docsMenu(id); });
+        });
+    }
+    window.docsPintar = docsPintar;
+    window.docsAnadir = async function(input) {
+        const file = input.files && input.files[0];
+        input.value = '';
+        if (!file || !usuarioActual) return;
+        const esImg = /^image\//.test(file.type) || /\.(jpe?g|png|heic|heif|webp)$/i.test(file.name);
+        if (!esImg && !(file.type === 'application/pdf' || /\.pdf$/i.test(file.name))) return alert('El documento debe ser un PDF o una foto.');
+        const nombre = (prompt('Nombre del documento:', file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')) || '').trim();
+        if (!nombre) return;
+        const nota = (prompt('Nota (organismo, fecha…). Puedes dejarla vacía:', '') || '').trim();
+        try {
+            toast('⏳ Guardando el documento…');
+            const ref = await guardarArchivoFS(new Uint8Array(await file.arrayBuffer()), { nombre: file.name, tipo: file.type || (esImg ? 'image/jpeg' : 'application/pdf'), carpeta: 'docs_criadero' });
+            const nuevo = { id: 'd' + Date.now().toString(36), nombre, nota, ref, tipo: file.type || (esImg ? 'image/jpeg' : 'application/pdf'), fecha: new Date().toLocaleDateString('es-ES'), por: usuarioActual.nombre || '' };
+            const lista = (window._docsCriadero || []).concat([nuevo]);
+            await setDoc(doc(db, 'config', 'documentos'), { lista });
+            window._docsCriadero = lista; docsPintar();
+            registrarAuditoria('nuevo', 'documentos', `Documento del criadero: ${nombre}`);
+            toast('✅ Documento guardado');
+        } catch (e) { alert('No se pudo guardar el documento: ' + e.message); }
+    };
+    async function docsMenu(id) {
+        const d = (window._docsCriadero || []).find(x => x.id === id);
+        if (!d) return;
+        if (!usuarioActual || usuarioActual.rol !== 'admin') return alert('⛔ Solo Patricio puede cambiar o borrar documentos.');
+        const op = prompt(`"${d.nombre}"\n\nEscribe 1 para cambiar el nombre o la nota\nEscribe 2 para BORRARLO`, '');
+        if (op === '1') {
+            const nombre = (prompt('Nombre del documento:', d.nombre) || '').trim();
+            if (!nombre) return;
+            const nota = prompt('Nota (organismo, fecha…):', d.nota || '');
+            const lista = window._docsCriadero.map(x => x.id === id ? { ...x, nombre, nota: (nota == null ? x.nota : nota.trim()) } : x);
+            try { await setDoc(doc(db, 'config', 'documentos'), { lista }); window._docsCriadero = lista; docsPintar(); toast('✅ Documento actualizado'); } catch (e) { alert('Error: ' + e.message); }
+        } else if (op === '2') {
+            if (!confirm(`¿Borrar "${d.nombre}"? No se puede deshacer.`)) return;
+            const lista = window._docsCriadero.filter(x => x.id !== id);
+            try {
+                await setDoc(doc(db, 'config', 'documentos'), { lista });
+                try { await borrarArchivoFS(d.ref); } catch (x) {}
+                window._docsCriadero = lista; docsPintar();
+                registrarAuditoria('borrado', 'documentos', `Documento del criadero: ${d.nombre}`);
+                toast('🗑️ Documento borrado');
+            } catch (e) { alert('Error: ' + e.message); }
+        }
+    }
+
     // ── 22/12/2026 (Patry): «Avisos de hoy». La tarea de las 7:00 manda UN aviso con todo y deja la
     // lista en config/avisosHoy. En Inicio, debajo de «Para presentar en SARA», una línea fina
     // «🔔 N avisos de hoy · de M · ver ›»; al tocarla sube la lista desde abajo. Lo ya resuelto sale
